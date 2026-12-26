@@ -25,9 +25,38 @@ const ALLOWED_CATEGORIES = [
 
 const MODEL_CHAIN = [
   process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
   'gemini-3.8-flash',
-  'gemini-2.5-flash',
+  'gemini-3.5-flash',
 ].filter((m, i, arr) => m && arr.indexOf(m) === i);
+
+const EVENTS_RESPONSE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    intro: { type: 'STRING' },
+    events: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          ref: { type: 'STRING', nullable: true },
+          title: { type: 'STRING' },
+          category: { type: 'STRING', enum: ALLOWED_CATEGORIES },
+          summary: { type: 'STRING' },
+          highlight: { type: 'STRING' },
+          time: { type: 'STRING' },
+          venue: { type: 'STRING' },
+          neighborhood: { type: 'STRING' },
+          price: { type: 'STRING' },
+          isFree: { type: 'BOOLEAN' },
+          featured: { type: 'BOOLEAN' },
+        },
+        required: ['title', 'category', 'summary', 'time', 'venue', 'price', 'isFree', 'featured'],
+      },
+    },
+  },
+  required: ['intro', 'events'],
+};
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -715,18 +744,20 @@ async function discoverAvailableFlashModels(apiKey) {
           : [];
         if (!methods.includes('generateContent')) return false;
         if (!name.includes('gemini') || !name.includes('flash')) return false;
-        if (/(tts|image|audio|embedding|live|vision)/i.test(name)) return false;
+        if (/(tts|image|audio|embedding|live|vision|omni|gemini-2\.|preview)/i.test(name)) {
+          return false;
+        }
         return true;
       })
       .map((m) => String(m.name).replace(/^models\//, ''));
 
     filtered.sort((a, b) => {
-      const aVer = parseFloat((a.match(/gemini-(\d+(?:\.\d+)?)/i) || [])[1] || '0');
-      const bVer = parseFloat((b.match(/gemini-(\d+(?:\.\d+)?)/i) || [])[1] || '0');
-      if (bVer !== aVer) return bVer - aVer;
       const aLite = a.includes('lite') ? 1 : 0;
       const bLite = b.includes('lite') ? 1 : 0;
       if (bLite !== aLite) return bLite - aLite;
+      const aVer = parseFloat((a.match(/gemini-(\d+(?:\.\d+)?)/i) || [])[1] || '0');
+      const bVer = parseFloat((b.match(/gemini-(\d+(?:\.\d+)?)/i) || [])[1] || '0');
+      if (bVer !== aVer) return bVer - aVer;
       return a.localeCompare(b);
     });
 
@@ -926,10 +957,23 @@ Returnează EXCLUSIV un obiect JSON valid cu structura:
 }`;
 }
 
-async function callGeminiJson(model, apiKey, prompt) {
+async function callGeminiJson(model, apiKey, prompt, includeThinking = true, includeSchema = true) {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model
   )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  const generationConfig = {
+    temperature: 0.35,
+    responseMimeType: 'application/json',
+  };
+  if (includeSchema) {
+    generationConfig.responseSchema = EVENTS_RESPONSE_SCHEMA;
+  }
+  if (includeThinking) {
+    generationConfig.thinkingConfig = {
+      thinkingLevel: model.includes('lite') ? 'minimal' : 'low',
+    };
+  }
 
   const res = await fetchWithTimeout(
     endpoint,
@@ -938,17 +982,26 @@ async function callGeminiJson(model, apiKey, prompt) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.35,
-          responseMimeType: 'application/json',
-        },
+        generationConfig,
       }),
     },
-    75000
+    60000
   );
 
   if (!res.ok) {
     const errText = await res.text();
+    if (res.status === 400 && (includeThinking || includeSchema) && /thinking|schema/i.test(errText)) {
+      console.warn(
+        `[Gemini] ${model} a respins ${/thinking/i.test(errText) ? 'thinkingConfig' : 'responseSchema'}; reîncerc simplificat.`
+      );
+      return callGeminiJson(
+        model,
+        apiKey,
+        prompt,
+        includeThinking && !/thinking/i.test(errText),
+        includeSchema && !/schema/i.test(errText)
+      );
+    }
     const error = new Error(`Gemini (${model}) HTTP ${res.status}: ${errText.slice(0, 300)}`);
     error.status = res.status;
     throw error;
@@ -1000,8 +1053,9 @@ async function curateWithGemini(city, searchResult, candidates, dateInfo, apiKey
         } catch (err) {
           lastError = err;
           console.warn(`[${city.slug}][Gemini] ${err.message}`);
-          if (err.status === 503 && attempt === 1) {
-            await sleep(3000);
+          const isJsonError = err instanceof SyntaxError || /JSON/i.test(err.message);
+          if ((err.status === 503 || isJsonError) && attempt === 1) {
+            if (err.status === 503) await sleep(3000);
             continue;
           }
           if (err.status && ![404, 429, 500, 503].includes(err.status)) {
