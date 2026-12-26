@@ -46,7 +46,7 @@
   --free-soft: rgba(74, 222, 128, 0.15);
 
   --shadow-card: 0 6px 16px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  --shadow-btn: 0 2px 4px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  --shadow-btn: 0 2px 0 rgba(0, 0, 0, 0.7), 0 3px 6px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.14);
   --shadow-inset: inset 0 2px 5px rgba(0, 0, 0, 0.65), 0 1px 0 rgba(255, 255, 255, 0.06);
   --rivet-bg: radial-gradient(circle at 32% 32%, #7c828f 0%, #3a3e46 55%, #1c1e22 100%);
 }
@@ -66,8 +66,8 @@
   --surface-card-bot: #efeadd;
   --recessed: #d8d3c8;
   --recessed-border: rgba(255, 255, 255, 0.65);
-  --bevel-bg: linear-gradient(180deg, #ffffff 0%, #e7e3d9 100%);
-  --bevel-hover: linear-gradient(180deg, #ffffff 0%, #efebe2 100%);
+  --bevel-bg: linear-gradient(180deg, #fcfaf5 0%, #ded9cc 100%);
+  --bevel-hover: linear-gradient(180deg, #ffffff 0%, #eae5d9 100%);
   --bevel-active: linear-gradient(180deg, #d7d2c6 0%, #e3dfd4 100%);
   --border: rgba(60, 52, 40, 0.14);
   --border-dark: rgba(60, 52, 40, 0.25);
@@ -88,8 +88,8 @@
   --free-soft: rgba(10, 122, 86, 0.12);
 
   --shadow-card: 0 5px 14px rgba(45, 38, 28, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  --shadow-btn: 0 2px 4px rgba(45, 38, 28, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.95);
-  --shadow-inset: inset 0 2px 4px rgba(45, 38, 28, 0.2), 0 1px 0 rgba(255, 255, 255, 0.75);
+  --shadow-btn: 0 2px 0 rgba(70, 62, 48, 0.26), 0 3px 6px rgba(45, 38, 28, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --shadow-inset: inset 0 2px 5px rgba(45, 38, 28, 0.24), 0 1px 0 rgba(255, 255, 255, 0.8);
   --rivet-bg: radial-gradient(circle at 32% 32%, #ffffff 0%, #b5afa4 55%, #787268 100%);
 }
 
@@ -543,8 +543,9 @@ select {
 }
 
 .history-row.active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  border-color: var(--border-dark);
+  background: var(--bevel-active);
+  box-shadow: var(--shadow-inset);
 }
 
 .history-row-left {
@@ -658,11 +659,12 @@ select {
 
 .sample-note {
   margin: 8px 0 0;
-  padding: 7px 10px;
-  border-radius: 8px;
-  background: var(--accent-soft);
-  border: 1px dashed var(--accent);
-  color: var(--text);
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--recessed);
+  border: 1px dashed var(--stitch);
+  box-shadow: var(--shadow-inset);
+  color: var(--text-muted);
   font-size: 0.74rem;
   line-height: 1.4;
 }
@@ -1021,8 +1023,8 @@ select {
 
 .meta-pill.free {
   background: var(--free-soft);
-  border-color: rgba(16, 185, 129, 0.35);
-  box-shadow: none;
+  border: 1px solid var(--border-dark);
+  box-shadow: var(--shadow-inset);
   color: var(--free);
 }
 
@@ -1259,9 +1261,11 @@ select {
 .sheet-hero-frame {
   padding: 6px;
   border-radius: 8px;
-  background: #f4f1ea;
-  border: 2px dashed rgba(40, 36, 30, 0.28);
-  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35);
+  background: linear-gradient(180deg, #faf7f0 0%, #e5dfd2 100%);
+  border: 1px solid rgba(40, 36, 30, 0.35);
+  outline: 1px dashed rgba(40, 36, 30, 0.22);
+  outline-offset: -4px;
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   margin-bottom: 14px;
 }
 
@@ -1271,6 +1275,8 @@ select {
   border-radius: 4px;
   overflow: hidden;
   background: #141519;
+  border: 1px solid rgba(0, 0, 0, 0.22);
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.45);
 }
 
 .sheet-hero img {
@@ -1335,9 +1341,9 @@ select {
 .sheet-highlight {
   background: var(--recessed);
   border: 1px dashed var(--stitch);
-  border-left: 3px solid var(--accent);
+  box-shadow: var(--shadow-inset);
   border-radius: 10px;
-  padding: 9px 11px;
+  padding: 10px 12px;
   font-size: 0.82rem;
   line-height: 1.44;
   color: var(--text-muted);
