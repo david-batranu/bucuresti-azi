@@ -1,0 +1,13 @@
+{
+  "name": "bucuresti-azi",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Ghid zilnic interactiv cu evenimente și activități din București, actualizat automat la 10:00 cu GitHub Actions și Gemini API.",
+  "type": "module",
+  "scripts": {
+    "generate": "node scripts/generate-events.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

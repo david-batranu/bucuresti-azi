@@ -1,0 +1,62 @@
+name: Actualizare zilnică evenimente
+
+on:
+  schedule:
+    # Rulează la 07:00 UTC și 08:00 UTC; pasul de mai jos filtrează strict ora 10:00 în Europe/Bucharest
+    # (gestionează automat trecerea la ora de vară/iarnă fără rulări duble)
+    - cron: '0 7 * * *'
+    - cron: '0 8 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-events:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verifică ora exactă în București (10:00)
+        id: check_time
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            echo "Rulare manuală detectată."
+            exit 0
+          fi
+          HOUR=$(TZ=Europe/Bucharest date +%H)
+          echo "Ora curentă în București: $HOUR"
+          if [ "$HOUR" = "10" ]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.check_time.outputs.should_run == 'true'
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        if: steps.check_time.outputs.should_run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Colectează și curează evenimentele cu Gemini API
+        if: steps.check_time.outputs.should_run == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: node scripts/generate-events.mjs
+
+      - name: Commit și push date actualizate
+        if: steps.check_time.outputs.should_run == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/data/
+          if git diff --staged --quiet; then
+            echo "Nu există modificări noi în public/data/."
+          else
+            TODAY=$(TZ=Europe/Bucharest date +%Y-%m-%d)
+            git commit -m "chore: actualizare evenimente București ($TODAY)"
+            git push
+          fi

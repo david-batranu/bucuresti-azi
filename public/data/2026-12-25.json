@@ -1,0 +1,42 @@
+{
+  "date": "2026-12-25",
+  "dayLabel": "Vineri, 25 decembrie 2026",
+  "generatedAt": "2026-12-25T08:00:00.000Z",
+  "model": "demo-seed",
+  "isSample": true,
+  "intro": "Zi de Crăciun liniștită în București, perfectă pentru plimbări în aer liber și descoperit străzile aproape goale ale centrului vechi.",
+  "events": [
+    {
+      "id": "plimbare-calea-victoriei-25-dec",
+      "title": "Plimbare pe Calea Victoriei și pe străzile din Cotroceni",
+      "category": "Outdoor & Plimbare",
+      "summary": "În ziua de Crăciun traficul este minim, așa că poți admira arhitectura istorică și decorațiunile de iarnă în liniște deplină.",
+      "highlight": "Exemplu din arhiva pe zile — poți naviga oricând înapoi la listele anterioare.",
+      "time": "15:00",
+      "venue": "Calea Victoriei",
+      "neighborhood": "Centru",
+      "price": "Intrare liberă",
+      "isFree": true,
+      "featured": true,
+      "url": "",
+      "image": "",
+      "source": "Date demo (arhivă)"
+    },
+    {
+      "id": "vizita-parcul-cismigiu-25-dec",
+      "title": "Tur relaxat în Parcul Cișmigiu",
+      "category": "Familie & Târguri",
+      "summary": "O plimbare scurtă prin cel mai vechi parc din București, perfectă alături de familie sau prieteni după masa de prânz.",
+      "highlight": "Accesibil imediat din zona Universitate.",
+      "time": "13:30",
+      "venue": "Parcul Cișmigiu",
+      "neighborhood": "Universitate",
+      "price": "Intrare liberă",
+      "isFree": true,
+      "featured": false,
+      "url": "",
+      "image": "",
+      "source": "Date demo (arhivă)"
+    }
+  ]
+}

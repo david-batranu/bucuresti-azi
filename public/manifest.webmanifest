@@ -1,0 +1,18 @@
+{
+  "name": "București Azi",
+  "short_name": "București Azi",
+  "description": "Activități și evenimente interesante în București, actualizate zilnic la ora 10:00.",
+  "lang": "ro",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f1115",
+  "theme_color": "#0f1115",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
