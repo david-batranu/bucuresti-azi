@@ -23,9 +23,9 @@ const ALLOWED_CATEGORIES = [
 ];
 
 const MODEL_CHAIN = [
-  process.env.GEMINI_MODEL || 'gemini-2.5-flash',
-  'gemini-2.5-flash-lite',
-  'gemini-2.0-flash',
+  process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+  'gemini-3.8-flash',
+  'gemini-2.5-flash',
 ].filter((m, i, arr) => m && arr.indexOf(m) === i);
 
 function getBucharestDateInfo() {
@@ -395,6 +395,42 @@ async function callGemini(model, apiKey, prompt) {
   return JSON.parse(cleaned);
 }
 
+async function discoverAvailableFlashModels(apiKey) {
+  try {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(endpoint);
+    if (!res.ok) return [];
+    const data = await res.json();
+    const models = Array.isArray(data?.models) ? data.models : [];
+
+    const filtered = models
+      .filter((m) => {
+        const name = String(m?.name || '').toLowerCase();
+        const methods = Array.isArray(m?.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
+        if (!methods.includes('generateContent')) return false;
+        if (!name.includes('gemini') || !name.includes('flash')) return false;
+        if (/(tts|image|audio|embedding|live|vision)/i.test(name)) return false;
+        return true;
+      })
+      .map((m) => String(m.name).replace(/^models\//, ''));
+
+    // Prioritize flash-lite and higher version numbers
+    filtered.sort((a, b) => {
+      const aVer = parseFloat((a.match(/gemini-(\d+(?:\.\d+)?)/i) || [])[1] || '0');
+      const bVer = parseFloat((b.match(/gemini-(\d+(?:\.\d+)?)/i) || [])[1] || '0');
+      if (bVer !== aVer) return bVer - aVer;
+      const aLite = a.includes('lite') ? 1 : 0;
+      const bLite = b.includes('lite') ? 1 : 0;
+      if (bLite !== aLite) return bLite - aLite;
+      return a.localeCompare(b);
+    });
+
+    return filtered;
+  } catch {
+    return [];
+  }
+}
+
 async function curateWithGemini(candidates, dateInfo) {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
@@ -404,19 +440,38 @@ async function curateWithGemini(candidates, dateInfo) {
   }
 
   const prompt = buildPrompt(candidates, dateInfo);
+  const tried = new Set();
   let lastError = null;
 
-  for (const model of MODEL_CHAIN) {
-    try {
-      console.log(`[Gemini] Curare cu modelul ${model}...`);
-      const parsed = await callGemini(model, apiKey, prompt);
-      return { parsed, model };
-    } catch (err) {
-      lastError = err;
-      console.warn(`[Gemini] ${err.message}`);
-      if (err.status && ![404, 429, 500, 503].includes(err.status)) {
-        break;
+  const tryModels = async (models) => {
+    for (const model of models) {
+      if (!model || tried.has(model)) continue;
+      tried.add(model);
+      try {
+        console.log(`[Gemini] Curare cu modelul ${model}...`);
+        const parsed = await callGemini(model, apiKey, prompt);
+        return { parsed, model };
+      } catch (err) {
+        lastError = err;
+        console.warn(`[Gemini] ${err.message}`);
+        if (err.status && ![404, 429, 500, 503].includes(err.status)) {
+          return null;
+        }
       }
+    }
+    return null;
+  };
+
+  const initial = await tryModels(MODEL_CHAIN);
+  if (initial) return initial;
+
+  if (!lastError || !lastError.status || [404, 429, 500, 503].includes(lastError.status)) {
+    console.log('[Gemini] Căutare automată modele Flash disponibile pentru această cheie...');
+    const discovered = await discoverAvailableFlashModels(apiKey);
+    if (discovered.length > 0) {
+      console.log(`[Gemini] Modele descoperite: ${discovered.join(', ')}`);
+      const fallbackResult = await tryModels(discovered);
+      if (fallbackResult) return fallbackResult;
     }
   }
 
