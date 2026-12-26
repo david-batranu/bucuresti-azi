@@ -57,7 +57,6 @@ const els = {
   themeToggle: document.getElementById('theme-toggle'),
   themeColorMeta: document.getElementById('theme-color-meta'),
   sheetBackdrop: document.getElementById('sheet-backdrop'),
-  sheetClose: document.getElementById('sheet-close'),
   sheetBody: document.getElementById('sheet-body'),
   toast: document.getElementById('toast'),
 };
@@ -327,24 +326,23 @@ function renderArchiveNav() {
 
   const today = getBucharestDateStr(0);
   const tomorrow = getBucharestDateStr(1);
+  const yesterday = getBucharestDateStr(-1);
   const byDate = new Map(index.map((item) => [item.date, item]));
-  const orderedPills = [];
-  if (byDate.has(today)) orderedPills.push(byDate.get(today));
-  if (byDate.has(tomorrow)) orderedPills.push(byDate.get(tomorrow));
-  for (const item of index) {
-    if (orderedPills.length >= 3) break;
-    if (item.date === today || item.date === tomorrow) continue;
-    orderedPills.push(item);
-  }
 
-  els.archivePills.innerHTML = orderedPills
-    .map((item) => {
-      const label = escapeHtml(formatShortDate(item.date));
-      const active = item.date === state.currentDate ? 'active' : '';
-      const tomorrowClass = item.date === tomorrow ? 'date-pill-tomorrow' : '';
+  const tabs = [
+    { label: 'Ieri', date: yesterday, exists: byDate.has(yesterday), isTomorrow: false },
+    { label: 'Azi', date: today, exists: byDate.has(today), isTomorrow: false },
+    { label: 'Mâine', date: tomorrow, exists: byDate.has(tomorrow), isTomorrow: true },
+  ];
+
+  els.archivePills.innerHTML = tabs
+    .map((tab) => {
+      const active = tab.exists && tab.date === state.currentDate ? 'active' : '';
+      const tomorrowClass = tab.isTomorrow ? 'date-pill-tomorrow' : '';
+      const disabledAttr = tab.exists ? '' : 'disabled aria-disabled="true"';
       return `<button type="button" class="date-pill ${tomorrowClass} ${active}" data-date="${escapeHtml(
-        item.date
-      )}">${label}</button>`;
+        tab.date
+      )}" ${disabledAttr}>${escapeHtml(tab.label)}</button>`;
     })
     .join('');
 
@@ -621,6 +619,15 @@ function renderSheet(ev) {
   )}`;
 
   els.sheetBody.innerHTML = `
+    <div class="sheet-topbar">
+      <span class="sheet-cat-tag">${escapeHtml(getCatMeta(ev.category).emoji)} ${escapeHtml(
+    ev.category
+  )}</span>
+      <button type="button" class="sheet-close-btn" id="sheet-close-btn" aria-label="Închide">
+        <span>Închide</span>
+        <span class="sheet-close-x" aria-hidden="true">×</span>
+      </button>
+    </div>
     <div class="sheet-hero-frame">
       <div class="sheet-hero">${buildMediaHtml(ev, true)}</div>
     </div>
@@ -672,6 +679,7 @@ function renderSheet(ev) {
   `;
 
   bindImageFallbacks(els.sheetBody);
+  document.getElementById('sheet-close-btn').addEventListener('click', closeSheet);
   document.getElementById('sheet-ics').addEventListener('click', () => downloadIcs(ev));
   document.getElementById('sheet-fav').addEventListener('click', () => toggleFavorite(ev));
   document.getElementById('sheet-share').addEventListener('click', () => shareEvent(ev));
@@ -843,7 +851,7 @@ els.citySwitcher.addEventListener('change', (e) => {
 
 els.archivePills.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-date]');
-  if (!btn || btn.dataset.date === state.currentDate) return;
+  if (!btn || btn.disabled || btn.dataset.date === state.currentDate) return;
   closeHistoryPopover();
   loadDay(btn.dataset.date);
 });
@@ -919,7 +927,6 @@ function handleCardClick(e) {
 els.featuredSection.addEventListener('click', handleCardClick);
 els.eventsList.addEventListener('click', handleCardClick);
 
-els.sheetClose.addEventListener('click', closeSheet);
 els.sheetBackdrop.addEventListener('click', (e) => {
   if (e.target === els.sheetBackdrop) closeSheet();
 });
