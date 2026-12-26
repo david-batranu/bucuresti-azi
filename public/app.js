@@ -625,7 +625,11 @@ function renderSheet(ev) {
   )}</span>
       <button type="button" class="sheet-close-btn" id="sheet-close-btn" aria-label="Închide">
         <span>Închide</span>
-        <span class="sheet-close-x" aria-hidden="true">×</span>
+        <span class="sheet-close-x" aria-hidden="true">
+          <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" />
+          </svg>
+        </span>
       </button>
     </div>
     <div class="sheet-hero-frame">
