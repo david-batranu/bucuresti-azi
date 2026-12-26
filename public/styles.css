@@ -253,6 +253,11 @@ select {
   transition: all 0.15s ease;
 }
 
+.date-pill.date-pill-tomorrow:not(.active) {
+  border-color: rgba(255, 122, 89, 0.45);
+  color: var(--accent);
+}
+
 .date-pill.active {
   background: var(--text);
   color: var(--bg);

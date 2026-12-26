@@ -172,9 +172,23 @@ function showToast(message) {
   }, 2200);
 }
 
-function formatShortDate(dateStr, index) {
-  if (index === 0) return 'Azi';
-  if (index === 1) return 'Ieri';
+function getBucharestDateStr(offsetDays = 0) {
+  const dt = new Date(Date.now() + offsetDays * 86400000);
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Bucharest',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(dt);
+}
+
+function formatShortDate(dateStr) {
+  const today = getBucharestDateStr(0);
+  const tomorrow = getBucharestDateStr(1);
+  const yesterday = getBucharestDateStr(-1);
+  if (dateStr === today) return 'Azi';
+  if (dateStr === tomorrow) return 'Mâine';
+  if (dateStr === yesterday) return 'Ieri';
   try {
     const [y, m, d] = dateStr.split('-').map(Number);
     const dt = new Date(y, m - 1, d);
@@ -250,12 +264,26 @@ function renderArchiveNav() {
     return;
   }
 
-  const pills = index.slice(0, 6);
-  els.archivePills.innerHTML = pills
-    .map((item, idx) => {
-      const label = escapeHtml(formatShortDate(item.date, idx));
+  const today = getBucharestDateStr(0);
+  const tomorrow = getBucharestDateStr(1);
+  const yesterday = getBucharestDateStr(-1);
+
+  const byDate = new Map(index.map((item) => [item.date, item]));
+  const orderedPills = [];
+  if (byDate.has(today)) orderedPills.push(byDate.get(today));
+  if (byDate.has(tomorrow)) orderedPills.push(byDate.get(tomorrow));
+  for (const item of index) {
+    if (orderedPills.length >= 6) break;
+    if (item.date === today || item.date === tomorrow) continue;
+    orderedPills.push(item);
+  }
+
+  els.archivePills.innerHTML = orderedPills
+    .map((item) => {
+      const label = escapeHtml(formatShortDate(item.date));
       const active = item.date === state.currentDate ? 'active' : '';
-      return `<button type="button" class="date-pill ${active}" data-date="${escapeHtml(
+      const tomorrowClass = item.date === tomorrow ? 'date-pill-tomorrow' : '';
+      return `<button type="button" class="date-pill ${tomorrowClass} ${active}" data-date="${escapeHtml(
         item.date
       )}">${label}</button>`;
     })
@@ -264,9 +292,17 @@ function renderArchiveNav() {
   els.archiveSelect.innerHTML = index
     .map((item) => {
       const selected = item.date === state.currentDate ? 'selected' : '';
+      const tag =
+        item.date === tomorrow
+          ? ' (Mâine)'
+          : item.date === today
+          ? ' (Azi)'
+          : item.date === yesterday
+          ? ' (Ieri)'
+          : '';
       return `<option value="${escapeHtml(item.date)}" ${selected}>${escapeHtml(
         item.date
-      )} (${item.count})</option>`;
+      )}${tag} · ${item.count}</option>`;
     })
     .join('');
 }
@@ -678,9 +714,12 @@ async function selectCity(citySlug, requestedDate = null) {
     state.archiveIndex = [];
   }
 
+  const todayStr = getBucharestDateStr(0);
   const initialDate =
     requestedDate && state.archiveIndex.some((i) => i.date === requestedDate)
       ? requestedDate
+      : state.archiveIndex.some((i) => i.date === todayStr)
+      ? todayStr
       : state.archiveIndex[0]?.date || null;
 
   await loadDay(initialDate);
