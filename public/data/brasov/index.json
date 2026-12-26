@@ -1,8 +1,14 @@
 [
   {
+    "date": "2026-12-27",
+    "dayLabel": "Duminică, 27 decembrie 2026",
+    "count": 8,
+    "intro": "Duminică, 27 decembrie 2026, ne bucurăm de ultimele momente ale atmosferei festive din Brașov, cu târguri de Crăciun pe final, filme bune, s"
+  },
+  {
     "date": "2026-12-26",
     "dayLabel": "Sâmbătă, 26 decembrie 2026",
-    "count": 10,
-    "intro": "Brașovul sărbătorește a doua zi de Crăciun cu o gamă variată de evenimente: de la concerte live și petreceri de club până la târguri festive"
+    "count": 9,
+    "intro": "Sâmbătă, 26 decembrie 2026, a doua zi de Crăciun aduce în Brașov o atmosferă festivă bogată, de la târguri de sezon și petreceri de neuitat "
   }
 ]
