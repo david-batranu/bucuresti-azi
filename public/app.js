@@ -22,6 +22,7 @@ const state = {
   dayData: null,
   activeFilter: 'Toate',
   searchQuery: '',
+  historyQuery: '',
   favorites: new Set(loadFavorites()),
   selectedEvent: null,
 };
@@ -30,8 +31,14 @@ const els = {
   brandTitle: document.getElementById('brand-title'),
   updatedMeta: document.getElementById('updated-meta'),
   citySwitcher: document.getElementById('city-switcher'),
+  archiveBar: document.getElementById('archive-bar'),
   archivePills: document.getElementById('archive-pills'),
-  archiveSelect: document.getElementById('archive-select'),
+  historyToggle: document.getElementById('history-toggle'),
+  historyToggleLabel: document.getElementById('history-toggle-label'),
+  historyPopover: document.getElementById('history-popover'),
+  historySearch: document.getElementById('history-search'),
+  historyList: document.getElementById('history-list'),
+  historyCloseBtn: document.getElementById('history-close-btn'),
   dayLabel: document.getElementById('day-label'),
   eventCount: document.getElementById('event-count'),
   dayIntro: document.getElementById('day-intro'),
@@ -98,7 +105,7 @@ function updateFavoritesBadge() {
 function applyTheme(theme) {
   const valid = theme === 'light' ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', valid);
-  els.themeColorMeta.setAttribute('content', valid === 'light' ? '#f6f4ef' : '#0f1115');
+  els.themeColorMeta.setAttribute('content', valid === 'light' ? '#e5e1d8' : '#181a1e');
   try {
     localStorage.setItem(THEME_KEY, valid);
   } catch {
@@ -136,7 +143,6 @@ function getFavoriteKey(ev) {
 }
 
 function isFavorite(ev) {
-  // Support legacy keys saved before multi-city support (date::id)
   return (
     state.favorites.has(getFavoriteKey(ev)) ||
     (getCitySlug() === 'bucuresti' &&
@@ -198,6 +204,17 @@ function formatShortDate(dateStr) {
   }
 }
 
+function formatLongHistoryDate(dateStr) {
+  try {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    const formatted = new Intl.DateTimeFormat('ro-RO', { day: 'numeric', month: 'long' }).format(dt);
+    return formatted.replace(/\b\w/g, (c) => c.toUpperCase());
+  } catch {
+    return dateStr;
+  }
+}
+
 function formatUpdatedTime(iso) {
   const cityName = getCityName();
   if (!iso) return `Actualizat zilnic la 10:00 · ${cityName}`;
@@ -239,7 +256,7 @@ function renderCitySwitcher() {
         const active = c.slug === currentSlug ? 'active' : '';
         return `<button type="button" class="city-pill ${active}" data-city="${escapeHtml(
           c.slug
-        )}">📍 ${escapeHtml(c.shortName || c.name)}</button>`;
+        )}"><span>${escapeHtml(c.shortName || c.name)}</span><span class="led-dot" aria-hidden="true"></span></button>`;
       })
       .join('');
   } else {
@@ -247,7 +264,7 @@ function renderCitySwitcher() {
       ${state.cities
         .map((c) => {
           const selected = c.slug === currentSlug ? 'selected' : '';
-          return `<option value="${escapeHtml(c.slug)}" ${selected}>📍 ${escapeHtml(
+          return `<option value="${escapeHtml(c.slug)}" ${selected}>${escapeHtml(
             c.name
           )}</option>`;
         })
@@ -256,24 +273,66 @@ function renderCitySwitcher() {
   }
 }
 
+function renderHistoryList() {
+  const q = state.historyQuery.trim().toLowerCase();
+  const filtered = state.archiveIndex.filter((item) => {
+    if (!q) return true;
+    const hay = `${item.date} ${item.dayLabel || ''} ${formatLongHistoryDate(item.date)} ${
+      item.intro || ''
+    }`.toLowerCase();
+    return hay.includes(q);
+  });
+
+  if (!filtered.length) {
+    els.historyList.innerHTML =
+      '<div style="text-align:center;font-size:0.8rem;color:var(--text-muted);padding:10px;">Nicio zi găsită.</div>';
+    return;
+  }
+
+  els.historyList.innerHTML = filtered
+    .map((item) => {
+      const active = item.date === state.currentDate ? 'active' : '';
+      const check = item.date === state.currentDate ? '✓' : '';
+      return `<button type="button" class="history-row ${active}" data-date="${escapeHtml(item.date)}">
+        <span class="history-row-left">
+          <span class="history-check" aria-hidden="true">${check}</span>
+          <span class="history-row-date">${escapeHtml(formatLongHistoryDate(item.date))}</span>
+        </span>
+        <span class="history-row-count">${item.count} evenimente</span>
+      </button>`;
+    })
+    .join('');
+}
+
+function openHistoryPopover() {
+  state.historyQuery = '';
+  els.historySearch.value = '';
+  renderHistoryList();
+  els.historyPopover.hidden = false;
+  els.historyToggle.setAttribute('aria-expanded', 'true');
+}
+
+function closeHistoryPopover() {
+  els.historyPopover.hidden = true;
+  els.historyToggle.setAttribute('aria-expanded', 'false');
+}
+
 function renderArchiveNav() {
   const index = state.archiveIndex;
   if (!index.length) {
     els.archivePills.innerHTML = '';
-    els.archiveSelect.innerHTML = '';
+    els.historyToggleLabel.textContent = 'Arhivă';
     return;
   }
 
   const today = getBucharestDateStr(0);
   const tomorrow = getBucharestDateStr(1);
-  const yesterday = getBucharestDateStr(-1);
-
   const byDate = new Map(index.map((item) => [item.date, item]));
   const orderedPills = [];
   if (byDate.has(today)) orderedPills.push(byDate.get(today));
   if (byDate.has(tomorrow)) orderedPills.push(byDate.get(tomorrow));
   for (const item of index) {
-    if (orderedPills.length >= 6) break;
+    if (orderedPills.length >= 3) break;
     if (item.date === today || item.date === tomorrow) continue;
     orderedPills.push(item);
   }
@@ -289,22 +348,14 @@ function renderArchiveNav() {
     })
     .join('');
 
-  els.archiveSelect.innerHTML = index
-    .map((item) => {
-      const selected = item.date === state.currentDate ? 'selected' : '';
-      const tag =
-        item.date === tomorrow
-          ? ' (Mâine)'
-          : item.date === today
-          ? ' (Azi)'
-          : item.date === yesterday
-          ? ' (Ieri)'
-          : '';
-      return `<option value="${escapeHtml(item.date)}" ${selected}>${escapeHtml(
-        item.date
-      )}${tag} · ${item.count}</option>`;
-    })
-    .join('');
+  const currentMeta = byDate.get(state.currentDate);
+  els.historyToggleLabel.textContent = currentMeta
+    ? `${currentMeta.date} (${currentMeta.count})`
+    : 'Arhivă';
+
+  if (!els.historyPopover.hidden) {
+    renderHistoryList();
+  }
 }
 
 function renderChips() {
@@ -401,7 +452,7 @@ function bindImageFallbacks(container) {
 }
 
 function heartSvg(filled) {
-  return `<svg viewBox="0 0 24 24" width="16" height="16" fill="${
+  return `<svg viewBox="0 0 24 24" width="15" height="15" fill="${
     filled ? 'currentColor' : 'none'
   }" stroke="currentColor" stroke-width="2">
     <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
@@ -443,22 +494,22 @@ function renderEvents() {
       .map((ev) => {
         const fav = isFavorite(ev);
         return `<article class="featured-card" data-id="${escapeHtml(ev.id)}">
-          <div class="featured-media">
-            ${buildMediaHtml(ev, true)}
-            <div class="featured-overlay">
-              <div class="featured-top">
-                <span class="featured-badge">⭐ Alegerea zilei · ${escapeHtml(ev.category)}</span>
+          <div class="featured-stub-inner">
+            <div class="featured-media">
+              ${buildMediaHtml(ev, true)}
+              <div class="featured-media-bar">
+                <span class="featured-badge">★ Alegerea zilei · ${escapeHtml(ev.category)}</span>
                 <button type="button" class="fav-btn overlay ${fav ? 'active' : ''}" data-fav="${escapeHtml(
           ev.id
         )}" aria-label="Salvează">${heartSvg(fav)}</button>
               </div>
-              <div class="featured-bottom">
-                <h2 class="featured-title">${escapeHtml(ev.title)}</h2>
-                <div class="featured-meta">
-                  <span>🕒 ${escapeHtml(ev.time)}</span>
-                  <span>📍 ${escapeHtml(ev.venue)}</span>
-                  <span>${escapeHtml(ev.price)}</span>
-                </div>
+            </div>
+            <div class="featured-stub-body">
+              <h2 class="featured-title">${escapeHtml(ev.title)}</h2>
+              <div class="featured-meta">
+                <span>🕒 ${escapeHtml(ev.time)}</span>
+                <span>📍 ${escapeHtml(ev.venue)}</span>
+                <span>${escapeHtml(ev.price)}</span>
               </div>
             </div>
           </div>
@@ -570,13 +621,10 @@ function renderSheet(ev) {
   )}`;
 
   els.sheetBody.innerHTML = `
-    <div class="sheet-hero">${buildMediaHtml(ev, true)}</div>
+    <div class="sheet-hero-frame">
+      <div class="sheet-hero">${buildMediaHtml(ev, true)}</div>
+    </div>
     <div class="sheet-content">
-      <div class="card-top">
-        <span class="card-cat">${escapeHtml(getCatMeta(ev.category).emoji)} ${escapeHtml(
-    ev.category
-  )}</span>
-      </div>
       <h2 class="sheet-title" id="sheet-title">${escapeHtml(ev.title)}</h2>
       <div class="sheet-meta-grid">
         <div class="sheet-meta-item">
@@ -584,22 +632,22 @@ function renderSheet(ev) {
           <span class="sheet-meta-value">🕒 ${escapeHtml(ev.time)}</span>
         </div>
         <div class="sheet-meta-item">
-          <span class="sheet-meta-label">Preț</span>
-          <span class="sheet-meta-value">${escapeHtml(ev.price)}</span>
-        </div>
-        <div class="sheet-meta-item">
           <span class="sheet-meta-label">Locație</span>
           <span class="sheet-meta-value">📍 ${escapeHtml(ev.venue)}</span>
         </div>
         <div class="sheet-meta-item">
           <span class="sheet-meta-label">Zonă</span>
-          <span class="sheet-meta-value">${escapeHtml(ev.neighborhood || cityName)}</span>
+          <span class="sheet-meta-value">🗺️ ${escapeHtml(ev.neighborhood || cityName)}</span>
+        </div>
+        <div class="sheet-meta-item">
+          <span class="sheet-meta-label">Preț</span>
+          <span class="sheet-meta-value">🏷️ ${escapeHtml(ev.price)}</span>
         </div>
       </div>
       <p class="sheet-summary">${escapeHtml(ev.summary)}</p>
       ${
         ev.highlight
-          ? `<div class="sheet-highlight"><strong>De ce merită:</strong> ${escapeHtml(
+          ? `<div class="sheet-highlight"><strong>De ce merită:</strong><br/>${escapeHtml(
               ev.highlight
             )}</div>`
           : ''
@@ -608,14 +656,14 @@ function renderSheet(ev) {
         <a href="${escapeHtml(
           directUrl || searchUrl
         )}" target="_blank" rel="noopener noreferrer" class="btn-primary">
-          ${directUrl ? 'Vezi detalii & bilete ↗' : 'Caută detalii pe Google ↗'}
+          🎫 ${directUrl ? 'Vezi detalii & bilete' : 'Caută detalii pe Google'}
         </a>
         <a href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener noreferrer" class="btn-secondary">
           📍 Google Maps
         </a>
         <button type="button" class="btn-secondary" id="sheet-ics">📅 Calendar</button>
         <button type="button" class="btn-secondary" id="sheet-fav">${
-          fav ? '❤️ Salvat' : '🤍 Salvează'
+          fav ? '❤️ Salvat' : '🔖 Salvează'
         }</button>
         <button type="button" class="btn-secondary" id="sheet-share">🔗 Distribuie</button>
       </div>
@@ -692,6 +740,7 @@ async function selectCity(citySlug, requestedDate = null) {
   state.searchQuery = '';
   els.searchInput.value = '';
   els.searchClear.hidden = true;
+  closeHistoryPopover();
 
   try {
     localStorage.setItem(CITY_KEY, matched.slug);
@@ -795,12 +844,35 @@ els.citySwitcher.addEventListener('change', (e) => {
 els.archivePills.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-date]');
   if (!btn || btn.dataset.date === state.currentDate) return;
+  closeHistoryPopover();
   loadDay(btn.dataset.date);
 });
 
-els.archiveSelect.addEventListener('change', (e) => {
-  if (e.target.value && e.target.value !== state.currentDate) {
-    loadDay(e.target.value);
+els.historyToggle.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (els.historyPopover.hidden) openHistoryPopover();
+  else closeHistoryPopover();
+});
+
+els.historyCloseBtn.addEventListener('click', closeHistoryPopover);
+
+els.historySearch.addEventListener('input', (e) => {
+  state.historyQuery = e.target.value;
+  renderHistoryList();
+});
+
+els.historyList.addEventListener('click', (e) => {
+  const row = e.target.closest('[data-date]');
+  if (!row) return;
+  closeHistoryPopover();
+  if (row.dataset.date !== state.currentDate) {
+    loadDay(row.dataset.date);
+  }
+});
+
+document.addEventListener('click', (e) => {
+  if (!els.historyPopover.hidden && !els.archiveBar.contains(e.target)) {
+    closeHistoryPopover();
   }
 });
 
@@ -852,7 +924,10 @@ els.sheetBackdrop.addEventListener('click', (e) => {
   if (e.target === els.sheetBackdrop) closeSheet();
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !els.sheetBackdrop.hidden) closeSheet();
+  if (e.key === 'Escape') {
+    if (!els.sheetBackdrop.hidden) closeSheet();
+    else if (!els.historyPopover.hidden) closeHistoryPopover();
+  }
 });
 
 init();
