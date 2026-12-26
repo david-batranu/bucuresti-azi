@@ -52,18 +52,28 @@ function getBucharestDateInfo() {
 
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Europe/Bucharest',
+    year: 'numeric',
     day: '2-digit',
     month: '2-digit',
   }).formatToParts(now);
 
+  const year = Number(parts.find((p) => p.type === 'year')?.value || now.getFullYear());
   const dayNum = Number(parts.find((p) => p.type === 'day')?.value || 1);
   const monthNum = Number(parts.find((p) => p.type === 'month')?.value || 1);
+  const monthNameRo = new Intl.DateTimeFormat('ro-RO', {
+    timeZone: 'Europe/Bucharest',
+    month: 'long',
+  })
+    .format(now)
+    .toLowerCase();
 
   return {
     date: dateStr,
     dayLabel,
+    year,
     dayNum,
     monthNum,
+    monthNameRo,
     generatedAt: now.toISOString(),
   };
 }
@@ -448,6 +458,116 @@ async function fetchRssFeeds(city) {
   return results;
 }
 
+const NEGATIVE_NEWS_RE =
+  /(evacua|înjunghia|injunghia|accident|crim[aă]|omor|poli[țt]i|arest|incendiu|explozie|b[aă]taie|dosar|procuror|trafic de|droguri|\bmort\b|decedat|r[aă]nit|cutremur|alert[aă] meteo|cod galben|cod portocaliu|grev[aă]|protest|parlament|guvern|\bales\b|primar)/i;
+
+const SOCIAL_SKIP_RE = /^https:\/\/(?:www\.|m\.)?(?:facebook|instagram|tiktok|youtube|twitter|x)\.com\b/i;
+
+async function queryBraveWeb(query, count, braveKey, withLocale = true) {
+  const params = new URLSearchParams({
+    q: query,
+    freshness: 'pw',
+    count: String(count),
+  });
+  if (withLocale) {
+    params.set('country', 'RO');
+    params.set('search_lang', 'ro');
+  }
+  const url = `https://api.search.brave.com/res/v1/web/search?${params.toString()}`;
+  const res = await fetchWithTimeout(
+    url,
+    {
+      headers: {
+        Accept: 'application/json',
+        'X-Subscription-Token': braveKey,
+      },
+    },
+    12000
+  );
+  if (res.status === 422 && withLocale) {
+    return queryBraveWeb(query, count, braveKey, false);
+  }
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`HTTP ${res.status}: ${errText.slice(0, 200)}`);
+  }
+  return await res.json();
+}
+
+async function fetchBraveSearch(city, dateInfo) {
+  const braveKey = process.env.BRAVE_SEARCH_API_KEY?.trim();
+  if (!braveKey) return [];
+
+  const queries = [
+    {
+      q: `evenimente ${city.name} ${dateInfo.dayNum} ${dateInfo.monthNameRo} ${dateInfo.year}`,
+      count: 10,
+    },
+    {
+      q: `ce faci in ${city.name} concerte teatru targuri muzee ${dateInfo.monthNameRo} ${dateInfo.year}`,
+      count: 8,
+    },
+  ];
+
+  const seenUrls = new Set();
+  const results = [];
+
+  for (let i = 0; i < queries.length; i++) {
+    if (i > 0) await sleep(1200);
+    const { q, count } = queries[i];
+    try {
+      const data = await queryBraveWeb(q, count, braveKey, true);
+      const webResults = Array.isArray(data?.web?.results) ? data.web.results : [];
+      for (const item of webResults) {
+        if (results.length >= 14) break;
+        const url = String(item?.url || '').trim();
+        if (!isSafeHttpsUrl(url) || SOCIAL_SKIP_RE.test(url)) continue;
+
+        const norm = url.toLowerCase().replace(/\/+$/, '');
+        if (seenUrls.has(norm)) continue;
+
+        const title = stripTags(item?.title || '');
+        if (!title || NEGATIVE_NEWS_RE.test(title)) continue;
+
+        const extras = Array.isArray(item?.extra_snippets)
+          ? item.extra_snippets.map((s) => stripTags(s)).filter(Boolean)
+          : [];
+        const desc = [stripTags(item?.description || ''), ...extras].filter(Boolean).join(' ').slice(0, 500);
+        if (NEGATIVE_NEWS_RE.test(desc.slice(0, 180))) continue;
+
+        seenUrls.add(norm);
+        const hostname = (() => {
+          try {
+            return new URL(url).hostname.replace(/^www\./, '');
+          } catch {
+            return 'Web';
+          }
+        })();
+        const thumb = isSafeHttpsUrl(item?.thumbnail?.src) ? item.thumbnail.src : '';
+
+        results.push({
+          source: hostname,
+          url,
+          image: thumb,
+          title,
+          summary: desc,
+          articleText: '',
+          isDirectGuide: true,
+          fromBrave: true,
+          dateText: '',
+          time: '',
+          venue: city.name,
+        });
+      }
+    } catch (err) {
+      console.warn(`[${city.slug}][Brave Search] Eroare interogare "${q}": ${err.message}`);
+    }
+  }
+
+  console.log(`[${city.slug}][Brave Search] Colectate ${results.length} rezultate web curate.`);
+  return results;
+}
+
 async function fetchGoogleNewsRss(city) {
   const results = [];
   const query = `evenimente ${city.name} when:3d`;
@@ -455,8 +575,6 @@ async function fetchGoogleNewsRss(city) {
 
   const positiveRe =
     /(eveniment|concert|t[aâ]rg|cr[aă]ciun|muzeu|expozi|teatru|spectacol|weekend|petrecer|festival|patinoar|ce faci|program|deschis|p[aâ]rtie|schi|stand-up|film|oper[aă]|filarmonic)/i;
-  const negativeRe =
-    /(evacua|înjunghia|injunghia|accident|crim[aă]|omor|poli[țt]i|arest|incendiu|explozie|b[aă]taie|dosar|procuror|trafic de|droguri|\bmort\b|decedat|r[aă]nit|cutremur|alert[aă] meteo|cod galben|cod portocaliu|grev[aă]|protest|parlament|guvern|\bales\b|primar)/i;
 
   try {
     const xml = await fetchHtml(url, 10000);
@@ -467,7 +585,7 @@ async function fetchGoogleNewsRss(city) {
       const link = stripTags((block.match(/<link>([\s\S]*?)<\/link>/i) || [])[1] || '').trim();
       const publisher = stripTags((block.match(/<source[^>]*>([\s\S]*?)<\/source>/i) || [])[1] || '');
       if (!rawTitle || !isSafeHttpsUrl(link)) continue;
-      if (!positiveRe.test(rawTitle) || negativeRe.test(rawTitle)) continue;
+      if (!positiveRe.test(rawTitle) || NEGATIVE_NEWS_RE.test(rawTitle)) continue;
 
       const title = publisher
         ? rawTitle.replace(new RegExp(`\\s*-\\s*${publisher.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'), '').trim()
@@ -481,6 +599,7 @@ async function fetchGoogleNewsRss(city) {
         summary: publisher ? `Articol din ${publisher}` : '',
         articleText: '',
         isDirectGuide: false,
+        fromBrave: false,
         dateText: '',
         time: '',
         venue: city.name,
@@ -493,19 +612,31 @@ async function fetchGoogleNewsRss(city) {
   return results;
 }
 
-async function enrichDirectRssArticles(city, rssItems) {
-  const targets = rssItems.filter((item) => item.isDirectGuide && isSafeHttpsUrl(item.url)).slice(0, 4);
+async function enrichGuidePages(city, braveItems, rssItems) {
+  const ordered = [
+    ...braveItems.filter((item) => isSafeHttpsUrl(item.url)),
+    ...rssItems.filter((item) => item.isDirectGuide && isSafeHttpsUrl(item.url)),
+  ];
+  const seen = new Set();
+  const targets = [];
+  for (const item of ordered) {
+    const norm = item.url.toLowerCase().replace(/\/+$/, '');
+    if (seen.has(norm)) continue;
+    seen.add(norm);
+    targets.push(item);
+    if (targets.length >= 6) break;
+  }
   if (targets.length === 0) return;
 
-  console.log(`[${city.slug}][Guides] Extrag textul complet și og:image pentru ${targets.length} articole locale...`);
+  console.log(
+    `[${city.slug}][Guides] Extrag textul complet și og:image pentru ${targets.length} ghiduri/articole...`
+  );
   const results = await Promise.allSettled(
     targets.map(async (item) => {
       const html = await fetchHtml(item.url, 7000);
-      if (!item.image) {
-        const og = extractOgImage(html.slice(0, 60000), item.url);
-        if (og) item.image = og;
-      }
-      const text = extractReadableText(html, 2200);
+      const og = extractOgImage(html.slice(0, 60000), item.url);
+      if (og) item.image = og;
+      const text = extractReadableText(html, 2800);
       if (text) item.articleText = text;
       return Boolean(text);
     })
@@ -537,18 +668,28 @@ function deduplicateAndPrioritize(rawCandidates, dateInfo) {
 
     unique.push({
       ...item,
-      priority: matchesToday ? 3 : item.isDirectGuide ? 3 : isRss ? 2 : item.image ? 1 : 0,
+      priority: item.fromBrave
+        ? 4
+        : matchesToday
+        ? 3
+        : item.isDirectGuide
+        ? 3
+        : isRss
+        ? 2
+        : item.image
+        ? 1
+        : 0,
     });
   }
 
   unique.sort((a, b) => b.priority - a.priority);
-  return unique.slice(0, 55).map((item, idx) => ({
+  return unique.slice(0, 60).map((item, idx) => ({
     ref: `C${idx + 1}`,
     source: item.source,
     url: item.url,
     image: item.image,
     title: item.title,
-    summary: item.summary.slice(0, 260),
+    summary: item.summary.slice(0, 500),
     articleText: item.articleText || '',
     dateText: item.dateText,
     time: item.time,
@@ -720,7 +861,7 @@ ${
   const guideArticles = candidates.filter((c) => c.articleText);
   const guidesSection =
     guideArticles.length > 0
-      ? `\n=== ARTICOLE & GHIDURI LOCALE COMPLETE (pentru ${city.name}) ===\n${guideArticles
+      ? `\n=== ARTICOLE & GHIDURI WEB COMPLETE (pentru ${city.name}) ===\n${guideArticles
           .map(
             (g) =>
               `[${g.ref}] ${g.source} — ${g.title}\n${g.articleText}\n`
@@ -745,7 +886,7 @@ Trebuie să construiești lista interactivă de azi pentru aplicația web "${cit
 ${searchSection}
 ${guidesSection}
 
-=== CANDIDAȚI COLECTAȚI AUTOMAT (Zile și Nopți / iaBilet / RSS local / Google News) ===
+=== CANDIDAȚI COLECTAȚI AUTOMAT (Brave Search / Zile și Nopți / iaBilet / RSS local / Google News) ===
 ${listText || '(Nu au fost colectați candidați astăzi.)'}
 
 Reguli stricte:
@@ -803,7 +944,7 @@ async function callGeminiJson(model, apiKey, prompt) {
         },
       }),
     },
-    150000
+    75000
   );
 
   if (!res.ok) {
@@ -894,7 +1035,7 @@ async function curateWithGemini(city, searchResult, candidates, dateInfo, apiKey
   throw lastError || new Error(`Nu am putut obține răspuns de la Gemini API pentru ${city.name}.`);
 }
 
-function finalizePayload(city, parsed, model, searchResult, candidates, dateInfo) {
+function finalizePayload(city, parsed, model, searchResult, candidates, dateInfo, searchProvider = 'none') {
   const refMap = new Map();
   for (const s of searchResult?.sources || []) refMap.set(s.ref, s);
   for (const c of candidates || []) refMap.set(c.ref, c);
@@ -954,7 +1095,8 @@ function finalizePayload(city, parsed, model, searchResult, candidates, dateInfo
     dayLabel: dateInfo.dayLabel,
     generatedAt: dateInfo.generatedAt,
     model,
-    usedSearchGrounding: Boolean(searchResult?.text),
+    usedSearchGrounding: searchProvider !== 'none',
+    searchProvider,
     intro:
       String(parsed?.intro || '').trim() ||
       `Iată selecția de azi (${dateInfo.dayLabel}) cu cele mai interesante evenimente și activități din ${city.name}.`,
@@ -1019,22 +1161,26 @@ async function saveCityArchive(city, payload) {
 
 async function generateForCity(city, dateInfo, apiKey) {
   console.log(`\n--- Oraș: ${city.name} (${city.slug}) ---`);
-  const [znEvents, ibEvents, rssEvents, gnewsEvents, searchResult] = await Promise.all([
+  const hasBraveKey = Boolean(process.env.BRAVE_SEARCH_API_KEY?.trim());
+  const [znEvents, ibEvents, rssEvents, gnewsEvents, braveEvents, searchResult] = await Promise.all([
     fetchZileSiNopti(city),
     fetchIaBilet(city),
     fetchRssFeeds(city),
     fetchGoogleNewsRss(city),
-    researchWithGoogleSearch(apiKey, city, dateInfo, MODEL_CHAIN),
+    fetchBraveSearch(city, dateInfo),
+    hasBraveKey
+      ? Promise.resolve({ text: '', sources: [] })
+      : researchWithGoogleSearch(apiKey, city, dateInfo, MODEL_CHAIN),
   ]);
 
-  await enrichDirectRssArticles(city, rssEvents);
+  await enrichGuidePages(city, braveEvents, rssEvents);
 
   const candidates = deduplicateAndPrioritize(
-    [...rssEvents, ...znEvents, ...ibEvents, ...gnewsEvents],
+    [...braveEvents, ...rssEvents, ...znEvents, ...ibEvents, ...gnewsEvents],
     dateInfo
   );
   console.log(
-    `[${city.slug}][Merge] ${candidates.length} candidați din site-uri/RSS/Google News + ${searchResult.sources.length} surse Google Search.`
+    `[${city.slug}][Merge] ${candidates.length} candidați (${braveEvents.length} Brave, ${rssEvents.length} RSS, ${znEvents.length} ZN, ${ibEvents.length} iaBilet, ${gnewsEvents.length} GNews) + ${searchResult.sources.length} surse Gemini Grounding.`
   );
 
   const { parsed, model } = await curateWithGemini(
@@ -1045,7 +1191,9 @@ async function generateForCity(city, dateInfo, apiKey) {
     apiKey,
     MODEL_CHAIN
   );
-  const payload = finalizePayload(city, parsed, model, searchResult, candidates, dateInfo);
+  const searchProvider =
+    braveEvents.length > 0 ? 'brave' : searchResult?.text ? 'gemini-grounding' : 'none';
+  const payload = finalizePayload(city, parsed, model, searchResult, candidates, dateInfo, searchProvider);
   await enrichMissingImages(city, payload.events);
   await saveCityArchive(city, payload);
 }

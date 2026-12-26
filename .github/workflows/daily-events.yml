@@ -50,6 +50,7 @@ jobs:
         if: steps.check_time.outputs.should_run == 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          BRAVE_SEARCH_API_KEY: ${{ secrets.BRAVE_SEARCH_API_KEY }}
           TARGET_CITY: ${{ inputs.city || '' }}
         run: node scripts/generate-events.mjs
 

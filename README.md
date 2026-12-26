@@ -67,6 +67,7 @@ git push -u origin main
 3. **Name:** `GEMINI_API_KEY`
 4. **Secret:** lipește cheia copiată din Google AI Studio.
 5. Apasă **Add secret**.
+6. *(Opțional, recomandat)* Adaugă și **`BRAVE_SEARCH_API_KEY`** (plan gratuit: 2.000 căutări/lună fără card Google Cloud) pentru căutare web în timp real pe ghiduri, târguri, concerte, teatru și muzee deschise astăzi.
 
 ### 4. Testează prima rulare manuală
 1. Mergi în tab-ul **Actions** din GitHub.
