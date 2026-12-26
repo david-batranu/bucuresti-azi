@@ -380,13 +380,30 @@ async function fetchIaBilet(city) {
   return results;
 }
 
+function extractReadableText(html = '', maxLen = 2200) {
+  if (!html) return '';
+  const cleaned = String(html)
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<header[\s\S]*?<\/header>/gi, ' ')
+    .replace(/<nav[\s\S]*?<\/nav>/gi, ' ')
+    .replace(/<footer[\s\S]*?<\/footer>/gi, ' ')
+    .replace(/<aside[\s\S]*?<\/aside>/gi, ' ');
+
+  const blocks = [...cleaned.matchAll(/<(?:p|li|h2|h3)\b[^>]*>([\s\S]*?)<\/(?:p|li|h2|h3)>/gi)]
+    .map((m) => stripTags(m[1]))
+    .filter((t) => t.length >= 25 && !/(cookie|abonare|newsletter|copyright|drepturi rezervate)/i.test(t));
+
+  return blocks.join('\n').slice(0, maxLen).trim();
+}
+
 async function fetchRssFeeds(city) {
   const feeds = Array.isArray(city.rssFeeds) ? city.rssFeeds : [];
   if (feeds.length === 0) return [];
 
   const results = [];
   const eventKeywords =
-    /(eveniment|concert|t[aâ]rg|cr[aă]ciun|muzeu|expozi|teatru|spectacol|weekend|petrecer|festival|patinoar|program|deschis|gratuit|intrare liber|p[aâ]rtie|schi|poiana)/i;
+    /(eveniment|concert|t[aâ]rg|cr[aă]ciun|muzeu|expozi|teatru|spectacol|weekend|petrecer|festival|patinoar|program|deschis|gratuit|intrare liber|p[aâ]rtie|schi|poiana|stand-up|film|oper[aă]|filarmonic)/i;
 
   for (const feed of feeds) {
     if (!feed?.url || !isSafeHttpsUrl(feed.url)) continue;
@@ -415,6 +432,8 @@ async function fetchRssFeeds(city) {
           image,
           title,
           summary: desc.slice(0, 260),
+          articleText: '',
+          isDirectGuide: true,
           dateText: '',
           time: '',
           venue: city.name,
@@ -427,6 +446,72 @@ async function fetchRssFeeds(city) {
     }
   }
   return results;
+}
+
+async function fetchGoogleNewsRss(city) {
+  const results = [];
+  const query = `evenimente ${city.name} when:3d`;
+  const url = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=ro&gl=RO&ceid=RO:ro`;
+
+  const positiveRe =
+    /(eveniment|concert|t[aâ]rg|cr[aă]ciun|muzeu|expozi|teatru|spectacol|weekend|petrecer|festival|patinoar|ce faci|program|deschis|p[aâ]rtie|schi|stand-up|film|oper[aă]|filarmonic)/i;
+  const negativeRe =
+    /(evacua|înjunghia|injunghia|accident|crim[aă]|omor|poli[țt]i|arest|incendiu|explozie|b[aă]taie|dosar|procuror|trafic de|droguri|\bmort\b|decedat|r[aă]nit|cutremur|alert[aă] meteo|cod galben|cod portocaliu|grev[aă]|protest|parlament|guvern|\bales\b|primar)/i;
+
+  try {
+    const xml = await fetchHtml(url, 10000);
+    const items = xml.split(/<item>/i).slice(1);
+    for (const block of items) {
+      if (results.length >= 10) break;
+      const rawTitle = stripTags((block.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || '');
+      const link = stripTags((block.match(/<link>([\s\S]*?)<\/link>/i) || [])[1] || '').trim();
+      const publisher = stripTags((block.match(/<source[^>]*>([\s\S]*?)<\/source>/i) || [])[1] || '');
+      if (!rawTitle || !isSafeHttpsUrl(link)) continue;
+      if (!positiveRe.test(rawTitle) || negativeRe.test(rawTitle)) continue;
+
+      const title = publisher
+        ? rawTitle.replace(new RegExp(`\\s*-\\s*${publisher.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'), '').trim()
+        : rawTitle;
+
+      results.push({
+        source: publisher ? `Google News · ${publisher}` : 'Google News',
+        url: link,
+        image: '',
+        title,
+        summary: publisher ? `Articol din ${publisher}` : '',
+        articleText: '',
+        isDirectGuide: false,
+        dateText: '',
+        time: '',
+        venue: city.name,
+      });
+    }
+    console.log(`[${city.slug}][Google News RSS] Colectate ${results.length} articole despre evenimente.`);
+  } catch (err) {
+    console.warn(`[${city.slug}][Google News RSS] Eroare: ${err.message}`);
+  }
+  return results;
+}
+
+async function enrichDirectRssArticles(city, rssItems) {
+  const targets = rssItems.filter((item) => item.isDirectGuide && isSafeHttpsUrl(item.url)).slice(0, 4);
+  if (targets.length === 0) return;
+
+  console.log(`[${city.slug}][Guides] Extrag textul complet și og:image pentru ${targets.length} articole locale...`);
+  const results = await Promise.allSettled(
+    targets.map(async (item) => {
+      const html = await fetchHtml(item.url, 7000);
+      if (!item.image) {
+        const og = extractOgImage(html.slice(0, 60000), item.url);
+        if (og) item.image = og;
+      }
+      const text = extractReadableText(html, 2200);
+      if (text) item.articleText = text;
+      return Boolean(text);
+    })
+  );
+  const ok = results.filter((r) => r.status === 'fulfilled' && r.value).length;
+  console.log(`[${city.slug}][Guides] Extrase ${ok}/${targets.length} articole complete.`);
 }
 
 function deduplicateAndPrioritize(rawCandidates, dateInfo) {
@@ -452,18 +537,19 @@ function deduplicateAndPrioritize(rawCandidates, dateInfo) {
 
     unique.push({
       ...item,
-      priority: matchesToday ? 3 : isRss ? 2 : item.image ? 1 : 0,
+      priority: matchesToday ? 3 : item.isDirectGuide ? 3 : isRss ? 2 : item.image ? 1 : 0,
     });
   }
 
   unique.sort((a, b) => b.priority - a.priority);
-  return unique.slice(0, 50).map((item, idx) => ({
+  return unique.slice(0, 55).map((item, idx) => ({
     ref: `C${idx + 1}`,
     source: item.source,
     url: item.url,
     image: item.image,
     title: item.title,
     summary: item.summary.slice(0, 260),
+    articleText: item.articleText || '',
     dateText: item.dateText,
     time: item.time,
     venue: item.venue,
@@ -546,7 +632,13 @@ Pentru fiecare eveniment scrie: numele exact, ora/programul, locația și adresa
       if (!res.ok) {
         const errText = await res.text();
         console.warn(`[${city.slug}][Search] ${model} HTTP ${res.status}: ${errText.slice(0, 220)}`);
-        if (![400, 404, 429, 500, 503].includes(res.status)) break;
+        if (res.status === 429) {
+          console.warn(
+            `[${city.slug}][Search] Cotă 0 pentru Google Search Grounding (Free Tier); opresc încercările.`
+          );
+          break;
+        }
+        if (![400, 404, 500, 503].includes(res.status)) break;
         continue;
       }
 
@@ -625,6 +717,17 @@ ${
 }`
     : '(Raportul Google Search nu a fost disponibil astăzi.)';
 
+  const guideArticles = candidates.filter((c) => c.articleText);
+  const guidesSection =
+    guideArticles.length > 0
+      ? `\n=== ARTICOLE & GHIDURI LOCALE COMPLETE (pentru ${city.name}) ===\n${guideArticles
+          .map(
+            (g) =>
+              `[${g.ref}] ${g.source} — ${g.title}\n${g.articleText}\n`
+          )
+          .join('\n')}`
+      : '';
+
   const listText = candidates
     .map(
       (c) =>
@@ -640,23 +743,26 @@ ${
 Trebuie să construiești lista interactivă de azi pentru aplicația web "${city.name} Azi".
 
 ${searchSection}
+${guidesSection}
 
-=== CANDIDAȚI COLECTAȚI AUTOMAT (Zile și Nopți / iaBilet / RSS local) ===
+=== CANDIDAȚI COLECTAȚI AUTOMAT (Zile și Nopți / iaBilet / RSS local / Google News) ===
 ${listText || '(Nu au fost colectați candidați astăzi.)'}
 
 Reguli stricte:
-1. Păstrează DOAR evenimente și activități care au loc în **${city.name}** (și zona imediată/stațiuni lipite de oraș, ex. Poiana Brașov pentru Brașov). Exclude categoric alte orașe îndepărtate!
-2. Alege între **8 și 16 evenimente/activități** foarte diverse pentru ziua de azi (${dateInfo.date}) sau în desfășurare în această perioadă.
-3. **DIVERSITATE OBLIGATORIE**: combină cât mai multe categorii — târguri/evenimente gratuite în aer liber, muzee/expoziții, concerte live, teatru, petreceri, stand-up, film, activități outdoor. **Nu pune mai mult de 3 evenimente din aceeași categorie**.
-4. Pentru fiecare eveniment ales, setează câmpul "ref" cu codul EXACT:
+1. Păstrează DOAR evenimente și activități care au loc în **${city.name}** (și zona imediată/stațiuni lipite de oraș, ex. Poiana Brașov pentru Brașov). Exclude categoric alte orașe îndepărtate și orice știri negative (accidente, evacuări, infracțiuni)!
+2. Returnează **OBLIGATORIU între 10 și 15 evenimente/activități** (minim 8 dacă chiar nu există mai multe). **Nu te opri la 4–5 evenimente!**
+3. **Extrage fiecare eveniment distinct** din articolele-ghid complete și din titlurile de weekend (de exemplu, dacă un articol sau un titlu menționează concerte concrete, târguri, patinoare, muzee deschise — creează un card separat pentru fiecare activitate concretă și atașează-i "ref"-ul articolului sursă!).
+4. Dacă sursele colectate au puține evenimente cu dată explicită de azi (ex. zi de sărbătoare), completează cu activități sezoniere / culturale reale deschise astăzi în ${city.name} (cu "ref": null doar dacă nu apare în nicio sursă).
+5. **DIVERSITATE OBLIGATORIE**: combină cât mai multe categorii — târguri/evenimente gratuite în aer liber, muzee/expoziții, concerte live, teatru, petreceri, stand-up, film, activități outdoor. **Nu pune mai mult de 3 evenimente din aceeași categorie**.
+6. Pentru fiecare eveniment ales, setează câmpul "ref" cu codul EXACT:
    - "S1", "S2"... dacă provine din sursele Google Search de mai sus,
-   - "C1", "C2"... dacă provine din candidații colectați automat,
+   - "C1", "C2"... dacă provine din candidații colectați automat sau din articolele-ghid,
    - null doar dacă este o recomandare generală fără sursă exactă.
    Nu inventa URL-uri și nu inventa link-uri către poze.
-5. În "summary", include detalii concrete și utile: program, artiști/atracții, ce merită știut.
-6. Marchează 1–2 evenimente cele mai atractive (ideal diferite ca gen) cu "featured": true.
-7. Folosește DOAR una din următoarele categorii exacte: ${ALLOWED_CATEGORIES.join(', ')}.
-8. Scrie în limba română naturală, caldă, concisă.
+7. În "summary", include detalii concrete și utile: program, artiști/atracții, prețuri, ce merită știut.
+8. Marchează 1–2 evenimente cele mai atractive (ideal diferite ca gen) cu "featured": true.
+9. Folosește DOAR una din următoarele categorii exacte: ${ALLOWED_CATEGORIES.join(', ')}.
+10. Scrie în limba română naturală, caldă, concisă.
 
 Returnează EXCLUSIV un obiect JSON valid cu structura:
 {
@@ -697,7 +803,7 @@ async function callGeminiJson(model, apiKey, prompt) {
         },
       }),
     },
-    90000
+    150000
   );
 
   if (!res.ok) {
@@ -721,6 +827,7 @@ async function curateWithGemini(city, searchResult, candidates, dateInfo, apiKey
   const prompt = buildPrompt(city, searchResult, candidates, dateInfo);
   const tried = new Set();
   let lastError = null;
+  let bestFallback = null;
 
   const tryModels = async (models) => {
     for (const model of models) {
@@ -733,7 +840,22 @@ async function curateWithGemini(city, searchResult, candidates, dateInfo, apiKey
             `[${city.slug}][Gemini] Curare JSON cu ${model}${attempt > 1 ? ` (retry ${attempt})` : ''}...`
           );
           const parsed = await callGeminiJson(model, apiKey, prompt);
-          return { parsed, model };
+          const count = Array.isArray(parsed?.events) ? parsed.events.length : 0;
+          console.log(`[${city.slug}][Gemini] ${model} a returnat ${count} evenimente.`);
+
+          if (count >= 8) {
+            return { parsed, model };
+          }
+          if (!bestFallback || count > (bestFallback.parsed?.events?.length || 0)) {
+            bestFallback = { parsed, model };
+          }
+          if (count > 0) {
+            console.warn(
+              `[${city.slug}][Gemini] Doar ${count} evenimente (< 8); încerc următorul model pentru o listă mai bogată.`
+            );
+            break;
+          }
+          break;
         } catch (err) {
           lastError = err;
           console.warn(`[${city.slug}][Gemini] ${err.message}`);
@@ -742,7 +864,7 @@ async function curateWithGemini(city, searchResult, candidates, dateInfo, apiKey
             continue;
           }
           if (err.status && ![404, 429, 500, 503].includes(err.status)) {
-            return null;
+            return bestFallback;
           }
           break;
         }
@@ -754,7 +876,11 @@ async function curateWithGemini(city, searchResult, candidates, dateInfo, apiKey
   const initial = await tryModels(modelsToTry);
   if (initial) return initial;
 
-  if (!lastError || !lastError.status || [404, 429, 500, 503].includes(lastError.status)) {
+  if (bestFallback && (bestFallback.parsed?.events?.length || 0) >= 8) {
+    return bestFallback;
+  }
+
+  if (!bestFallback && (!lastError || !lastError.status || [404, 429, 500, 503].includes(lastError.status))) {
     console.log(`[${city.slug}][Gemini] Căutare automată modele Flash disponibile...`);
     const discovered = await discoverAvailableFlashModels(apiKey);
     if (discovered.length > 0) {
@@ -764,6 +890,7 @@ async function curateWithGemini(city, searchResult, candidates, dateInfo, apiKey
     }
   }
 
+  if (bestFallback) return bestFallback;
   throw lastError || new Error(`Nu am putut obține răspuns de la Gemini API pentru ${city.name}.`);
 }
 
@@ -836,7 +963,9 @@ function finalizePayload(city, parsed, model, searchResult, candidates, dateInfo
 }
 
 async function enrichMissingImages(city, events) {
-  const targets = events.filter((e) => e.url && !e.image).slice(0, 12);
+  const targets = events
+    .filter((e) => e.url && !e.image && !e.url.includes('news.google.com'))
+    .slice(0, 12);
   if (targets.length === 0) return;
 
   console.log(`[${city.slug}][Images] Caut og:image pentru ${targets.length} evenimente fără poză...`);
@@ -890,16 +1019,22 @@ async function saveCityArchive(city, payload) {
 
 async function generateForCity(city, dateInfo, apiKey) {
   console.log(`\n--- Oraș: ${city.name} (${city.slug}) ---`);
-  const [znEvents, ibEvents, rssEvents, searchResult] = await Promise.all([
+  const [znEvents, ibEvents, rssEvents, gnewsEvents, searchResult] = await Promise.all([
     fetchZileSiNopti(city),
     fetchIaBilet(city),
     fetchRssFeeds(city),
+    fetchGoogleNewsRss(city),
     researchWithGoogleSearch(apiKey, city, dateInfo, MODEL_CHAIN),
   ]);
 
-  const candidates = deduplicateAndPrioritize([...znEvents, ...ibEvents, ...rssEvents], dateInfo);
+  await enrichDirectRssArticles(city, rssEvents);
+
+  const candidates = deduplicateAndPrioritize(
+    [...rssEvents, ...znEvents, ...ibEvents, ...gnewsEvents],
+    dateInfo
+  );
   console.log(
-    `[${city.slug}][Merge] ${candidates.length} candidați din site-uri + ${searchResult.sources.length} surse Google Search.`
+    `[${city.slug}][Merge] ${candidates.length} candidați din site-uri/RSS/Google News + ${searchResult.sources.length} surse Google Search.`
   );
 
   const { parsed, model } = await curateWithGemini(

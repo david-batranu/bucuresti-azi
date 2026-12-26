@@ -8,8 +8,8 @@
     "iabiletSlug": "bucuresti",
     "rssFeeds": [
       {
-        "name": "B365.ro",
-        "url": "https://b365.ro/feed/"
+        "name": "B365 Timp Liber",
+        "url": "https://b365.ro/category/timp-liber/feed/"
       }
     ],
     "neighborhoodsHint": "Centru, Centru Vechi, Herăstrău, Cotroceni, Romană, Unirii, Grozăvești, Drumul Taberei, IOR"
