@@ -1,0 +1,11 @@
+{
+  "city": "brasov",
+  "cityName": "Brașov",
+  "date": "2026-12-26",
+  "dayLabel": "Sâmbătă, 26 decembrie 2026",
+  "generatedAt": "2026-12-26T15:00:00.000Z",
+  "model": "placeholder",
+  "isSample": true,
+  "intro": "Datele pentru Brașov se încarcă automat la rularea workflow-ului GitHub Actions.",
+  "events": []
+}

@@ -2,6 +2,30 @@
 
 Aplicație web mobile-first, interactivă și ultra-rapidă, care îți afișează zilnic cele mai interesante activități și evenimente din **București** — cu poze, link-uri reale, detalii, filtre, căutare, favorite, Google Maps, export în calendar (`.ics`) și **arhivă pe zile**.
 
+## Cum adaugi un oraș nou (direct din GitHub)
+
+Lista de orașe este controlată exclusiv din fișierul [`public/data/cities.json`](public/data/cities.json). Aplicația afișează selectorul de orașe **doar** pentru orașele cu `"enabled": true` definite acolo.
+
+Ca să adaugi de exemplu **Cluj-Napoca**, editează `public/data/cities.json` în GitHub și adaugă o intrare nouă:
+
+```json
+{
+  "slug": "cluj",
+  "name": "Cluj-Napoca",
+  "shortName": "Cluj",
+  "enabled": true,
+  "zilesinoptiUrl": "https://zilesinopti.ro/evenimente-cluj/",
+  "iabiletSlug": "cluj-napoca",
+  "rssFeeds": [],
+  "neighborhoodsHint": "Centru, Mănăștur, Gheorgheni, Zorilor, Grigorescu"
+}
+```
+
+Apoi:
+1. Fă commit direct pe `main`.
+2. Rulează o dată manual **Actions → Actualizare zilnică evenimente → Run workflow** (poți completa câmpul opțional `city` cu `cluj` ca să regenerezi doar orașul nou).
+3. Noul oraș va apărea automat în selectorul din aplicație și se va actualiza zilnic la ora 10:00.
+
 ## Cum funcționează
 
 1. **Zilnic la ora 10:00 (ora României)**, un workflow **GitHub Actions** (`.github/workflows/daily-events.yml`) rulează scriptul `scripts/generate-events.mjs`.

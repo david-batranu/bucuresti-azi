@@ -6,7 +6,7 @@
     <title>București Azi — Evenimente și activități zilnice</title>
     <meta
       name="description"
-      content="Selecția zilnică de evenimente și activități interesante din București, cu poze, detalii, filtre, hartă și arhivă pe zile."
+      content="Selecția zilnică de evenimente și activități interesante din București și Brașov, cu poze, detalii, filtre, hartă și arhivă pe zile."
     />
     <meta name="theme-color" content="#0f1115" id="theme-color-meta" />
     <link rel="manifest" href="/manifest.webmanifest" />
@@ -26,7 +26,7 @@
           <div class="brand-group">
             <img src="/icon.svg" alt="" class="brand-icon" width="36" height="36" />
             <div>
-              <h1 class="brand-title">București Azi</h1>
+              <h1 class="brand-title" id="brand-title">București Azi</h1>
               <p class="brand-subtitle" id="updated-meta">Se încarcă selecția zilei…</p>
             </div>
           </div>
@@ -67,6 +67,8 @@
             </button>
           </div>
         </div>
+
+        <div class="city-switcher" id="city-switcher" aria-label="Alege orașul" hidden></div>
 
         <div class="archive-bar" aria-label="Arhivă pe zile">
           <div class="archive-pills" id="archive-pills"></div>

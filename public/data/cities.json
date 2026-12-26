@@ -1,0 +1,36 @@
+[
+  {
+    "slug": "bucuresti",
+    "name": "București",
+    "shortName": "București",
+    "enabled": true,
+    "zilesinoptiUrl": "https://zilesinopti.ro/evenimente-bucuresti/",
+    "iabiletSlug": "bucuresti",
+    "rssFeeds": [
+      {
+        "name": "B365.ro",
+        "url": "https://b365.ro/feed/"
+      }
+    ],
+    "neighborhoodsHint": "Centru, Centru Vechi, Herăstrău, Cotroceni, Romană, Unirii, Grozăvești, Drumul Taberei, IOR"
+  },
+  {
+    "slug": "brasov",
+    "name": "Brașov",
+    "shortName": "Brașov",
+    "enabled": true,
+    "zilesinoptiUrl": "https://zilesinopti.ro/evenimente-brasov/",
+    "iabiletSlug": "brasov",
+    "rssFeeds": [
+      {
+        "name": "Biz Brașov",
+        "url": "https://www.bizbrasov.ro/feed/"
+      },
+      {
+        "name": "Brașov Metropolitan",
+        "url": "https://brasovmetropolitan.ro/feed/"
+      }
+    ],
+    "neighborhoodsHint": "Centrul Vechi, Piața Sfatului, Coresi, Răcădău, Schei, Centrul Civic, Poiana Brașov"
+  }
+]

@@ -12,8 +12,11 @@ const CATEGORY_META = {
 
 const FAV_KEY = 'bucuresti_azi_favorites_v1';
 const THEME_KEY = 'bucuresti_azi_theme_v1';
+const CITY_KEY = 'evenimente_azi_city_v1';
 
 const state = {
+  cities: [],
+  currentCity: null,
   archiveIndex: [],
   currentDate: null,
   dayData: null,
@@ -24,7 +27,9 @@ const state = {
 };
 
 const els = {
+  brandTitle: document.getElementById('brand-title'),
   updatedMeta: document.getElementById('updated-meta'),
+  citySwitcher: document.getElementById('city-switcher'),
   archivePills: document.getElementById('archive-pills'),
   archiveSelect: document.getElementById('archive-select'),
   dayLabel: document.getElementById('day-label'),
@@ -69,6 +74,20 @@ function saveFavorites() {
   updateFavoritesBadge();
 }
 
+function getCitySlug() {
+  return state.currentCity?.slug || 'bucuresti';
+}
+
+function getCityName() {
+  return state.currentCity?.name || 'București';
+}
+
+function updateCityHeading() {
+  const name = getCityName();
+  els.brandTitle.textContent = `${name} Azi`;
+  document.title = `${name} Azi — Evenimente și activități zilnice`;
+}
+
 function updateFavoritesBadge() {
   const count = state.favorites.size;
   els.favCount.textContent = String(count);
@@ -104,21 +123,33 @@ function safeUrl(url = '') {
 }
 
 function getCatMeta(category) {
-  return CATEGORY_META[category] || { emoji: '📍', bg: 'linear-gradient(135deg, #374151, #1f2937)' };
+  return (
+    CATEGORY_META[category] || {
+      emoji: '📍',
+      bg: 'linear-gradient(135deg, #374151, #1f2937)',
+    }
+  );
 }
 
 function getFavoriteKey(ev) {
-  return `${state.currentDate || 'latest'}::${ev.id}`;
+  return `${getCitySlug()}::${state.currentDate || 'latest'}::${ev.id}`;
 }
 
 function isFavorite(ev) {
-  return state.favorites.has(getFavoriteKey(ev));
+  // Support legacy keys saved before multi-city support (date::id)
+  return (
+    state.favorites.has(getFavoriteKey(ev)) ||
+    (getCitySlug() === 'bucuresti' &&
+      state.favorites.has(`${state.currentDate || 'latest'}::${ev.id}`))
+  );
 }
 
 function toggleFavorite(ev) {
   const key = getFavoriteKey(ev);
-  if (state.favorites.has(key)) {
+  const legacyKey = `${state.currentDate || 'latest'}::${ev.id}`;
+  if (isFavorite(ev)) {
     state.favorites.delete(key);
+    if (getCitySlug() === 'bucuresti') state.favorites.delete(legacyKey);
     showToast('Eliminat de la salvate');
   } else {
     state.favorites.add(key);
@@ -154,7 +185,8 @@ function formatShortDate(dateStr, index) {
 }
 
 function formatUpdatedTime(iso) {
-  if (!iso) return 'Actualizat zilnic la 10:00';
+  const cityName = getCityName();
+  if (!iso) return `Actualizat zilnic la 10:00 · ${cityName}`;
   try {
     const dt = new Date(iso);
     const time = new Intl.DateTimeFormat('ro-RO', {
@@ -162,16 +194,52 @@ function formatUpdatedTime(iso) {
       hour: '2-digit',
       minute: '2-digit',
     }).format(dt);
-    return `Actualizat la ${time} · București`;
+    return `Actualizat la ${time} · ${cityName}`;
   } catch {
-    return 'Actualizat zilnic la 10:00';
+    return `Actualizat zilnic la 10:00 · ${cityName}`;
   }
 }
 
 function renderSkeletons() {
   els.featuredSection.hidden = true;
   els.emptyState.hidden = true;
-  els.eventsList.innerHTML = Array.from({ length: 4 }, () => '<div class="skeleton-card"></div>').join('');
+  els.eventsList.innerHTML = Array.from(
+    { length: 4 },
+    () => '<div class="skeleton-card"></div>'
+  ).join('');
+}
+
+function renderCitySwitcher() {
+  if (!state.cities || state.cities.length <= 1) {
+    els.citySwitcher.hidden = true;
+    els.citySwitcher.innerHTML = '';
+    return;
+  }
+
+  els.citySwitcher.hidden = false;
+  const currentSlug = getCitySlug();
+
+  if (state.cities.length <= 4) {
+    els.citySwitcher.innerHTML = state.cities
+      .map((c) => {
+        const active = c.slug === currentSlug ? 'active' : '';
+        return `<button type="button" class="city-pill ${active}" data-city="${escapeHtml(
+          c.slug
+        )}">📍 ${escapeHtml(c.shortName || c.name)}</button>`;
+      })
+      .join('');
+  } else {
+    els.citySwitcher.innerHTML = `<select id="city-select" class="city-select" aria-label="Alege orașul">
+      ${state.cities
+        .map((c) => {
+          const selected = c.slug === currentSlug ? 'selected' : '';
+          return `<option value="${escapeHtml(c.slug)}" ${selected}>📍 ${escapeHtml(
+            c.name
+          )}</option>`;
+        })
+        .join('')}
+    </select>`;
+  }
 }
 
 function renderArchiveNav() {
@@ -187,14 +255,18 @@ function renderArchiveNav() {
     .map((item, idx) => {
       const label = escapeHtml(formatShortDate(item.date, idx));
       const active = item.date === state.currentDate ? 'active' : '';
-      return `<button type="button" class="date-pill ${active}" data-date="${escapeHtml(item.date)}">${label}</button>`;
+      return `<button type="button" class="date-pill ${active}" data-date="${escapeHtml(
+        item.date
+      )}">${label}</button>`;
     })
     .join('');
 
   els.archiveSelect.innerHTML = index
     .map((item) => {
       const selected = item.date === state.currentDate ? 'selected' : '';
-      return `<option value="${escapeHtml(item.date)}" ${selected}>${escapeHtml(item.date)} (${item.count})</option>`;
+      return `<option value="${escapeHtml(item.date)}" ${selected}>${escapeHtml(
+        item.date
+      )} (${item.count})</option>`;
     })
     .join('');
 }
@@ -269,9 +341,11 @@ function buildMediaHtml(ev, isLarge = false) {
   </div>`;
 
   if (!imgUrl) return fallback;
-  return `<img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(ev.title)}" loading="lazy" data-fallback-emoji="${escapeHtml(
-    meta.emoji
-  )}" data-fallback-bg="${escapeHtml(meta.bg)}" data-fallback-lg="${isLarge ? '1' : '0'}" />`;
+  return `<img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(
+    ev.title
+  )}" loading="lazy" data-fallback-emoji="${escapeHtml(meta.emoji)}" data-fallback-bg="${escapeHtml(
+    meta.bg
+  )}" data-fallback-lg="${isLarge ? '1' : '0'}" />`;
 }
 
 function bindImageFallbacks(container) {
@@ -309,10 +383,15 @@ function renderEvents() {
     els.emptyState.hidden = false;
     if (state.activeFilter === 'Salvate') {
       els.emptyTitle.textContent = 'Nu ai evenimente salvate pentru această zi';
-      els.emptyDesc.textContent = 'Apasă pe inimioara de pe orice card pentru a-l păstra la îndemână.';
+      els.emptyDesc.textContent =
+        'Apasă pe inimioara de pe orice card pentru a-l păstra la îndemână.';
+    } else if ((state.dayData?.events || []).length === 0) {
+      els.emptyTitle.textContent = `Niciun eveniment încă pentru ${getCityName()}`;
+      els.emptyDesc.textContent = 'Lista se actualizează automat zilnic la ora 10:00.';
     } else {
       els.emptyTitle.textContent = 'Niciun eveniment găsit';
-      els.emptyDesc.textContent = 'Încearcă alt filtru sau șterge căutarea pentru a vedea toată selecția zilei.';
+      els.emptyDesc.textContent =
+        'Încearcă alt filtru sau șterge căutarea pentru a vedea toată selecția zilei.';
     }
     return;
   }
@@ -387,6 +466,7 @@ function renderEvents() {
 }
 
 function downloadIcs(ev) {
+  const cityName = getCityName();
   const dateStr = (state.currentDate || '2026-12-26').replace(/-/g, '');
   const timeMatch = String(ev.time || '').match(/(\d{1,2}):(\d{2})/);
   const startHour = timeMatch ? Number(timeMatch[1]) : 19;
@@ -394,17 +474,20 @@ function downloadIcs(ev) {
   const pad = (n) => String(n).padStart(2, '0');
   const endHour = (startHour + 2) % 24;
 
-  const esc = (s) => String(s || '').replace(/[\r\n]+/g, ' ').replace(/([,;\\])/g, '\\$1');
+  const esc = (s) =>
+    String(s || '')
+      .replace(/[\r\n]+/g, ' ')
+      .replace(/([,;\\])/g, '\\$1');
   const ics = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Bucuresti Azi//RO',
+    `PRODID:-//${esc(cityName)} Azi//RO`,
     'BEGIN:VEVENT',
-    `UID:${ev.id}-${dateStr}@bucuresti-azi`,
+    `UID:${ev.id}-${dateStr}@${getCitySlug()}-azi`,
     `DTSTART:${dateStr}T${pad(startHour)}${pad(startMin)}00`,
     `DTEND:${dateStr}T${pad(endHour)}${pad(startMin)}00`,
     `SUMMARY:${esc(ev.title)}`,
-    `LOCATION:${esc(`${ev.venue}, București`)}`,
+    `LOCATION:${esc(`${ev.venue}, ${cityName}`)}`,
     `DESCRIPTION:${esc(`${ev.summary}${ev.url ? ' - ' + ev.url : ''}`)}`,
     'END:VEVENT',
     'END:VCALENDAR',
@@ -422,7 +505,7 @@ function downloadIcs(ev) {
 
 async function shareEvent(ev) {
   const link = safeUrl(ev.url) || window.location.href;
-  const text = `${ev.title} — ${ev.venue} (${ev.time}) · ${link}`;
+  const text = `${ev.title} — ${ev.venue}, ${getCityName()} (${ev.time}) · ${link}`;
   if (navigator.share) {
     try {
       await navigator.share({ title: ev.title, text, url: link });
@@ -440,18 +523,23 @@ async function shareEvent(ev) {
 }
 
 function renderSheet(ev) {
+  const cityName = getCityName();
   const fav = isFavorite(ev);
   const directUrl = safeUrl(ev.url);
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-    `${ev.venue} București`
+    `${ev.venue} ${cityName}`
   )}`;
-  const searchUrl = `https://www.google.com/search?q=${encodeURIComponent(`${ev.title} București`)}`;
+  const searchUrl = `https://www.google.com/search?q=${encodeURIComponent(
+    `${ev.title} ${cityName}`
+  )}`;
 
   els.sheetBody.innerHTML = `
     <div class="sheet-hero">${buildMediaHtml(ev, true)}</div>
     <div class="sheet-content">
       <div class="card-top">
-        <span class="card-cat">${escapeHtml(getCatMeta(ev.category).emoji)} ${escapeHtml(ev.category)}</span>
+        <span class="card-cat">${escapeHtml(getCatMeta(ev.category).emoji)} ${escapeHtml(
+    ev.category
+  )}</span>
       </div>
       <h2 class="sheet-title" id="sheet-title">${escapeHtml(ev.title)}</h2>
       <div class="sheet-meta-grid">
@@ -469,27 +557,33 @@ function renderSheet(ev) {
         </div>
         <div class="sheet-meta-item">
           <span class="sheet-meta-label">Zonă</span>
-          <span class="sheet-meta-value">${escapeHtml(ev.neighborhood || 'București')}</span>
+          <span class="sheet-meta-value">${escapeHtml(ev.neighborhood || cityName)}</span>
         </div>
       </div>
       <p class="sheet-summary">${escapeHtml(ev.summary)}</p>
       ${
         ev.highlight
-          ? `<div class="sheet-highlight"><strong>De ce merită:</strong> ${escapeHtml(ev.highlight)}</div>`
+          ? `<div class="sheet-highlight"><strong>De ce merită:</strong> ${escapeHtml(
+              ev.highlight
+            )}</div>`
           : ''
       }
       <div class="sheet-actions">
-        <a href="${escapeHtml(directUrl || searchUrl)}" target="_blank" rel="noopener noreferrer" class="btn-primary">
+        <a href="${escapeHtml(
+          directUrl || searchUrl
+        )}" target="_blank" rel="noopener noreferrer" class="btn-primary">
           ${directUrl ? 'Vezi detalii & bilete ↗' : 'Caută detalii pe Google ↗'}
         </a>
         <a href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener noreferrer" class="btn-secondary">
           📍 Google Maps
         </a>
         <button type="button" class="btn-secondary" id="sheet-ics">📅 Calendar</button>
-        <button type="button" class="btn-secondary" id="sheet-fav">${fav ? '❤️ Salvat' : '🤍 Salvează'}</button>
+        <button type="button" class="btn-secondary" id="sheet-fav">${
+          fav ? '❤️ Salvat' : '🤍 Salvează'
+        }</button>
         <button type="button" class="btn-secondary" id="sheet-share">🔗 Distribuie</button>
       </div>
-      <p class="sheet-source">Sursă: ${escapeHtml(ev.source || 'București Azi')}</p>
+      <p class="sheet-source">Sursă: ${escapeHtml(ev.source || `${cityName} Azi`)}</p>
     </div>
   `;
 
@@ -516,7 +610,10 @@ function closeSheet() {
 
 async function loadDay(dateStr) {
   renderSkeletons();
-  const targetUrl = dateStr ? `/data/${encodeURIComponent(dateStr)}.json` : '/data/latest.json';
+  const citySlug = getCitySlug();
+  const targetUrl = dateStr
+    ? `/data/${encodeURIComponent(citySlug)}/${encodeURIComponent(dateStr)}.json`
+    : `/data/${encodeURIComponent(citySlug)}/latest.json`;
 
   try {
     const res = await fetch(`${targetUrl}?v=${Date.now()}`);
@@ -526,6 +623,7 @@ async function loadDay(dateStr) {
     state.currentDate = data.date;
     state.activeFilter = 'Toate';
 
+    updateCityHeading();
     els.dayLabel.textContent = data.dayLabel || data.date;
     els.eventCount.textContent = `${data.events.length} ${
       data.events.length === 1 ? 'eveniment' : 'evenimente'
@@ -535,9 +633,11 @@ async function loadDay(dateStr) {
     els.updatedMeta.textContent = formatUpdatedTime(data.generatedAt);
 
     const url = new URL(window.location.href);
+    url.searchParams.set('city', citySlug);
     url.searchParams.set('date', data.date);
     window.history.replaceState({}, '', url);
 
+    renderCitySwitcher();
     renderArchiveNav();
     renderEvents();
   } catch (err) {
@@ -546,6 +646,44 @@ async function loadDay(dateStr) {
     els.emptyTitle.textContent = 'Nu am putut încărca lista zilei';
     els.emptyDesc.textContent = `A apărut o eroare la încărcarea datelor (${err.message}).`;
   }
+}
+
+async function selectCity(citySlug, requestedDate = null) {
+  const matched = state.cities.find((c) => c.slug === citySlug) || state.cities[0];
+  if (!matched) return;
+
+  state.currentCity = matched;
+  state.searchQuery = '';
+  els.searchInput.value = '';
+  els.searchClear.hidden = true;
+
+  try {
+    localStorage.setItem(CITY_KEY, matched.slug);
+  } catch {
+    // ignore
+  }
+
+  updateCityHeading();
+  renderCitySwitcher();
+
+  try {
+    const res = await fetch(`/data/${encodeURIComponent(matched.slug)}/index.json?v=${Date.now()}`);
+    if (res.ok) {
+      const idx = await res.json();
+      state.archiveIndex = Array.isArray(idx) ? idx : [];
+    } else {
+      state.archiveIndex = [];
+    }
+  } catch {
+    state.archiveIndex = [];
+  }
+
+  const initialDate =
+    requestedDate && state.archiveIndex.some((i) => i.date === requestedDate)
+      ? requestedDate
+      : state.archiveIndex[0]?.date || null;
+
+  await loadDay(initialDate);
 }
 
 async function init() {
@@ -559,23 +697,37 @@ async function init() {
   applyTheme(savedTheme || 'dark');
 
   try {
-    const res = await fetch(`/data/index.json?v=${Date.now()}`);
+    const res = await fetch(`/data/cities.json?v=${Date.now()}`);
     if (res.ok) {
-      const idx = await res.json();
-      if (Array.isArray(idx)) state.archiveIndex = idx;
+      const parsed = await res.json();
+      if (Array.isArray(parsed)) {
+        state.cities = parsed.filter((c) => c && c.enabled && c.slug && c.name);
+      }
     }
   } catch {
-    state.archiveIndex = [];
+    state.cities = [];
+  }
+
+  if (state.cities.length === 0) {
+    state.cities = [{ slug: 'bucuresti', name: 'București', shortName: 'București', enabled: true }];
   }
 
   const params = new URLSearchParams(window.location.search);
-  const requestedDate = params.get('date');
-  const initialDate =
-    requestedDate && state.archiveIndex.some((i) => i.date === requestedDate)
-      ? requestedDate
-      : state.archiveIndex[0]?.date || null;
+  const urlCity = params.get('city');
+  const savedCity = (() => {
+    try {
+      return localStorage.getItem(CITY_KEY);
+    } catch {
+      return null;
+    }
+  })();
 
-  await loadDay(initialDate);
+  const initialCitySlug =
+    (urlCity && state.cities.some((c) => c.slug === urlCity) && urlCity) ||
+    (savedCity && state.cities.some((c) => c.slug === savedCity) && savedCity) ||
+    state.cities[0].slug;
+
+  await selectCity(initialCitySlug, params.get('date'));
 }
 
 // Event listeners
@@ -587,6 +739,18 @@ els.themeToggle.addEventListener('click', () => {
 els.favoritesShortcut.addEventListener('click', () => {
   state.activeFilter = state.activeFilter === 'Salvate' ? 'Toate' : 'Salvate';
   renderEvents();
+});
+
+els.citySwitcher.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-city]');
+  if (!btn || btn.dataset.city === getCitySlug()) return;
+  selectCity(btn.dataset.city);
+});
+
+els.citySwitcher.addEventListener('change', (e) => {
+  if (e.target.id === 'city-select' && e.target.value !== getCitySlug()) {
+    selectCity(e.target.value);
+  }
 });
 
 els.archivePills.addEventListener('click', (e) => {

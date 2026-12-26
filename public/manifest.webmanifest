@@ -1,7 +1,7 @@
 {
-  "name": "București Azi",
-  "short_name": "București Azi",
-  "description": "Activități și evenimente interesante în București, actualizate zilnic la ora 10:00.",
+  "name": "Evenimente Azi",
+  "short_name": "Orașul Azi",
+  "description": "Activități și evenimente interesante în București și Brașov, actualizate zilnic la ora 10:00.",
   "lang": "ro",
   "start_url": "/",
   "display": "standalone",
