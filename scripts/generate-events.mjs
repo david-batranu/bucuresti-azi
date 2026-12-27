@@ -1191,6 +1191,56 @@ async function enrichMissingImages(city, events) {
   console.log(`[${city.slug}][Images] Găsite ${found}/${targets.length} poze.`);
 }
 
+function isSingleEventUrl(url = '') {
+  return /(?:iabilet\.ro\/bilete-|zilesinopti\.ro\/evenimente\/|eventbook\.ro\/|ticketstore\.ro\/ro\/bilete\/)/i.test(
+    String(url)
+  );
+}
+
+function getTitleTokens(title = '') {
+  const stop = new Set(['de', 'din', 'la', 'in', 'si', 'cu', 'pe', 'pt', 'pentru', 'a', 'al', 'ale', 'ui', 'un', 'o']);
+  return slugify(title)
+    .split('-')
+    .filter((t) => t.length >= 2 && !stop.has(t));
+}
+
+function isDuplicateEvent(candidate, existingList) {
+  const cUrl = String(candidate?.url || '').toLowerCase().trim().replace(/\/+$/, '');
+  const cSlug = slugify(candidate?.title || '');
+  const cTokens = new Set(getTitleTokens(candidate?.title || ''));
+
+  for (const ex of existingList) {
+    const eUrl = String(ex?.url || '').toLowerCase().trim().replace(/\/+$/, '');
+    if (cUrl && eUrl && isSingleEventUrl(cUrl) && cUrl === eUrl) return true;
+
+    const eSlug = slugify(ex?.title || '');
+    if (cSlug && eSlug && cSlug === eSlug) return true;
+
+    const eTokens = getTitleTokens(ex?.title || '');
+    if (cTokens.size >= 2 && eTokens.length >= 2) {
+      let overlap = 0;
+      for (const t of eTokens) {
+        if (cTokens.has(t)) overlap++;
+      }
+      const ratio = overlap / Math.min(cTokens.size, eTokens.length);
+      if (ratio >= 0.7) return true;
+    }
+  }
+  return false;
+}
+
+function mergeEvents(newEvents, existingEvents, maxEvents = 18) {
+  const merged = [...newEvents];
+  for (const oldEv of existingEvents) {
+    if (merged.length >= maxEvents) break;
+    if (!oldEv || !oldEv.title) continue;
+    if (!isDuplicateEvent(oldEv, merged)) {
+      merged.push(oldEv);
+    }
+  }
+  return merged;
+}
+
 async function saveCityArchive(city, payload, { updateLatest = true } = {}) {
   const cityDir = path.join(DATA_DIR, city.slug);
   await fs.mkdir(cityDir, { recursive: true });
@@ -1198,6 +1248,30 @@ async function saveCityArchive(city, payload, { updateLatest = true } = {}) {
   const dayPath = path.join(cityDir, `${payload.date}.json`);
   const latestPath = path.join(cityDir, 'latest.json');
   const indexPath = path.join(cityDir, 'index.json');
+
+  // Non-destructive merge: păstrează evenimentele valide generate anterior pentru aceeași zi
+  try {
+    const existingRaw = await fs.readFile(dayPath, 'utf8');
+    const existing = JSON.parse(existingRaw);
+    if (
+      existing &&
+      !existing.isSample &&
+      Array.isArray(existing.events) &&
+      existing.events.length > 0
+    ) {
+      const beforeCount = payload.events.length;
+      payload.events = mergeEvents(payload.events, existing.events, 18);
+      if (payload.events.length > beforeCount) {
+        console.log(
+          `[${city.slug}][Merge] Păstrate ${
+            payload.events.length - beforeCount
+          } evenimente anterioare pentru ${payload.date} (total: ${payload.events.length}).`
+        );
+      }
+    }
+  } catch {
+    // nu există încă fișier pentru această zi
+  }
 
   await fs.writeFile(dayPath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
   if (updateLatest) {

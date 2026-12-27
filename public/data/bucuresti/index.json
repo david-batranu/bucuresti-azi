@@ -1,20 +1,20 @@
 [
-  {
-    "date": "2026-12-28",
-    "dayLabel": "Luni, 28 decembrie 2026",
-    "count": 10,
-    "intro": "Luni, 28 decembrie 2026, aduce o atmosferă relaxată în București, perfectă pentru a continua plimbările prin târgurile sezoniere care au mai"
-  },
-  {
-    "date": "2026-12-27",
-    "dayLabel": "Duminică, 27 decembrie 2026",
-    "count": 10,
-    "intro": "Duminică, 27 decembrie 2026, Bucureștiul trage cortina peste marile târguri de Crăciun din sezon, oferind ultimele momente de magie, concert"
-  },
-  {
-    "date": "2026-12-26",
-    "dayLabel": "Sâmbătă, 26 decembrie 2026",
-    "count": 11,
-    "intro": "Bucureștiul își continuă atmosfera festivă în a doua zi de Crăciun, sâmbătă, 26 decembrie 2026, oferind o gamă largă de evenimente pentru to"
-  }
+    {
+        "date":  "2026-12-28",
+        "dayLabel":  "Luni, 28 decembrie 2026",
+        "count":  10,
+        "intro":  "Luni, 28 decembrie 2026, aduce o atmosferă relaxată în București, perfectă pentru a continua plimbările prin târgurile sezoniere care au mai"
+    },
+    {
+        "date":  "2026-12-27",
+        "dayLabel":  "Duminică, 27 decembrie 2026",
+        "count":  18,
+        "intro":  "Duminică, 27 decembrie 2026, Bucureștiul trage cortina peste marile târguri de Crăciun din sezon, oferind ultimele momente de magie, concert"
+    },
+    {
+        "date":  "2026-12-26",
+        "dayLabel":  "Sâmbătă, 26 decembrie 2026",
+        "count":  11,
+        "intro":  "Bucureștiul își continuă atmosfera festivă în a doua zi de Crăciun, sâmbătă, 26 decembrie 2026, oferind o gamă largă de evenimente pentru to"
+    }
 ]

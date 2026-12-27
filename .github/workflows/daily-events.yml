@@ -2,10 +2,11 @@ name: Actualizare zilnică evenimente
 
 on:
   schedule:
-    # Rulează la 07:00 UTC și 08:00 UTC; pasul de mai jos filtrează strict ora 10:00 în Europe/Bucharest
-    # (gestionează automat trecerea la ora de vară/iarnă fără rulări duble)
-    - cron: '0 7 * * *'
-    - cron: '0 8 * * *'
+    # Off-peak (~09:43 ora României) pentru a evita aglomerația de la minutul :00 pe GitHub Actions
+    # 06:43 UTC = 09:43 EEST (ora de vară, +0300)
+    - cron: '43 6 * * *'
+    # 07:43 UTC = 09:43 EET (ora de iarnă, +0200)
+    - cron: '43 7 * * *'
   workflow_dispatch:
     inputs:
       city:
@@ -20,7 +21,7 @@ jobs:
   update-events:
     runs-on: ubuntu-latest
     steps:
-      - name: Verifică ora exactă în București (10:00)
+      - name: Verifică cron-ul potrivit pentru ora României (imun la întârzieri)
         id: check_time
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
@@ -28,12 +29,16 @@ jobs:
             echo "Rulare manuală detectată."
             exit 0
           fi
-          HOUR=$(TZ=Europe/Bucharest date +%H)
-          echo "Ora curentă în București: $HOUR"
-          if [ "$HOUR" = "10" ]; then
+          OFFSET=$(TZ=Europe/Bucharest date +%z)
+          CRON="${{ github.event.schedule }}"
+          echo "Offset curent Europe/Bucharest: $OFFSET | Cron: $CRON"
+          if [ "$CRON" = "43 6 * * *" ] && [ "$OFFSET" = "+0300" ]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          elif [ "$CRON" = "43 7 * * *" ] && [ "$OFFSET" = "+0200" ]; then
             echo "should_run=true" >> "$GITHUB_OUTPUT"
           else
             echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "Cron aferent celuilalt fus orar (vară/iarnă) — sar peste."
           fi
 
       - name: Checkout repository
