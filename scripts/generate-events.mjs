@@ -1173,22 +1173,115 @@ function finalizePayload(city, parsed, model, searchResult, candidates, dateInfo
   };
 }
 
-async function enrichMissingImages(city, events) {
+function extractEventJsonLd(html) {
+  if (!html) return { time: '', minPrice: null, image: '' };
+  const scripts = [...String(html).matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
+
+  const findEvents = (node, out = []) => {
+    if (!node || typeof node !== 'object') return out;
+    if (Array.isArray(node)) {
+      for (const item of node) findEvents(item, out);
+      return out;
+    }
+    const type = node['@type'];
+    const isEvent =
+      type === 'Event' ||
+      (Array.isArray(type) && type.some((t) => String(t).includes('Event'))) ||
+      (typeof type === 'string' && type.endsWith('Event'));
+    if (isEvent) out.push(node);
+    if (node['@graph']) findEvents(node['@graph'], out);
+    return out;
+  };
+
+  for (const m of scripts) {
+    try {
+      const parsed = JSON.parse(m[1].trim());
+      const events = findEvents(parsed);
+      if (events.length === 0) continue;
+      const ev = events[0];
+
+      let time = '';
+      if (typeof ev.startDate === 'string') {
+        const tm = ev.startDate.match(/T(\d{2}:\d{2})/);
+        if (tm && tm[1] !== '00:00') time = tm[1];
+      }
+
+      let minPrice = null;
+      const offers = Array.isArray(ev.offers) ? ev.offers : ev.offers ? [ev.offers] : [];
+      for (const o of offers) {
+        const p = Number(o?.price);
+        if (Number.isFinite(p) && p > 0) {
+          if (minPrice === null || p < minPrice) minPrice = p;
+        }
+      }
+
+      let image = '';
+      const rawImg = Array.isArray(ev.image) ? ev.image[0] : ev.image;
+      const imgUrl = typeof rawImg === 'string' ? rawImg : rawImg?.url || '';
+      if (isSafeHttpsUrl(imgUrl)) image = imgUrl;
+
+      if (time || minPrice !== null || image) {
+        return { time, minPrice, image };
+      }
+    } catch {
+      // ignore invalid JSON-LD block
+    }
+  }
+  return { time: '', minPrice: null, image: '' };
+}
+
+async function enrichEventDetails(city, events) {
+  const hasExactTime = (t) => /\b\d{1,2}:\d{2}\b/.test(String(t || ''));
+  const hasGenericPrice = (p) => !p || /verific|vezi|necunoscut|n\/a/i.test(String(p));
+
   const targets = events
-    .filter((e) => e.url && !e.image && !e.url.includes('news.google.com'))
-    .slice(0, 12);
+    .filter((e) => {
+      if (!e.url || !isSafeHttpsUrl(e.url) || e.url.includes('news.google.com')) return false;
+      return !hasExactTime(e.time) || hasGenericPrice(e.price) || !e.image;
+    })
+    .slice(0, 16);
+
   if (targets.length === 0) return;
 
-  console.log(`[${city.slug}][Images] Caut og:image pentru ${targets.length} evenimente fără poză...`);
-  const results = await Promise.allSettled(
+  console.log(
+    `[${city.slug}][Details] Extrag ore exacte, prețuri și poze din ${targets.length} pagini de evenimente...`
+  );
+  let timesFound = 0;
+  let pricesFound = 0;
+  let imagesFound = 0;
+
+  await Promise.allSettled(
     targets.map(async (ev) => {
-      const info = await resolveUrlAndImage(ev.url, 6000);
-      if (info.image) ev.image = info.image;
-      return Boolean(info.image);
+      try {
+        const html = await fetchHtml(ev.url, 6000);
+        const ld = extractEventJsonLd(html);
+
+        if (!hasExactTime(ev.time) && ld.time) {
+          ev.time = ld.time;
+          timesFound++;
+        }
+        if (hasGenericPrice(ev.price) && ld.minPrice !== null) {
+          ev.price = `de la ${Math.round(ld.minPrice)} lei`;
+          ev.isFree = false;
+          pricesFound++;
+        }
+        if (!ev.image) {
+          const og = extractOgImage(html.slice(0, 60000), ev.url);
+          const bestImg = og || ld.image;
+          if (bestImg) {
+            ev.image = bestImg;
+            imagesFound++;
+          }
+        }
+      } catch {
+        // păstrează valorile existente dacă pagina nu răspunde
+      }
     })
   );
-  const found = results.filter((r) => r.status === 'fulfilled' && r.value).length;
-  console.log(`[${city.slug}][Images] Găsite ${found}/${targets.length} poze.`);
+
+  console.log(
+    `[${city.slug}][Details] Actualizate: ${timesFound} ore exacte, ${pricesFound} prețuri, ${imagesFound} poze.`
+  );
 }
 
 function isSingleEventUrl(url = '') {
@@ -1230,11 +1323,18 @@ function isDuplicateEvent(candidate, existingList) {
 }
 
 function mergeEvents(newEvents, existingEvents, maxEvents = 18) {
+  const hasExactTime = (t) => /\b\d{1,2}:\d{2}\b/.test(String(t || ''));
   const merged = [...newEvents];
   for (const oldEv of existingEvents) {
-    if (merged.length >= maxEvents) break;
     if (!oldEv || !oldEv.title) continue;
-    if (!isDuplicateEvent(oldEv, merged)) {
+    const dupIdx = merged.findIndex((m) => isDuplicateEvent(oldEv, [m]));
+    if (dupIdx >= 0) {
+      if (!hasExactTime(merged[dupIdx].time) && hasExactTime(oldEv.time)) {
+        merged[dupIdx].time = oldEv.time;
+      }
+      continue;
+    }
+    if (merged.length < maxEvents) {
       merged.push(oldEv);
     }
   }
@@ -1350,7 +1450,7 @@ async function generateForCity(city, todayInfo, tomorrowInfo, apiKey) {
     todayInfo,
     searchProvider
   );
-  await enrichMissingImages(city, todayPayload.events);
+  await enrichEventDetails(city, todayPayload.events);
   await saveCityArchive(city, todayPayload, { updateLatest: true });
 
   await sleep(1500);
@@ -1375,7 +1475,7 @@ async function generateForCity(city, todayInfo, tomorrowInfo, apiKey) {
     tomorrowInfo,
     searchProvider
   );
-  await enrichMissingImages(city, tomorrowPayload.events);
+  await enrichEventDetails(city, tomorrowPayload.events);
   await saveCityArchive(city, tomorrowPayload, { updateLatest: false });
 }
 
