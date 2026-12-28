@@ -24,12 +24,13 @@ Ca să adaugi de exemplu **Cluj-Napoca**, editează `public/data/cities.json` î
 Apoi:
 1. Fă commit direct pe `main`.
 2. Rulează o dată manual **Actions → Actualizare zilnică evenimente → Run workflow** (poți completa câmpul opțional `city` cu `cluj` ca să regenerezi doar orașul nou).
-3. Noul oraș va apărea automat în selectorul din aplicație și se va actualiza zilnic la ora 10:00.
+3. Noul oraș va apărea automat în selectorul din aplicație și se va actualiza zilnic, dimineața.
 
 ## Cum funcționează
 
-1. **Zilnic la ora 10:00 (ora României)**, un workflow **GitHub Actions** (`.github/workflows/daily-events.yml`) rulează scriptul `scripts/generate-events.mjs`.
-   - Folosește două cron-uri UTC (`07:00` și `08:00`) + verificare `TZ=Europe/Bucharest` pentru a rula **o singură dată pe zi exact la 10:00**, indiferent de ora de vară/iarnă.
+1. **În fiecare dimineață**, un workflow **GitHub Actions** (`.github/workflows/daily-events.yml`) rulează scriptul `scripts/generate-events.mjs`.
+   - GitHub pornește cron-urile cu întârziere (uneori de ore) sau le poate sări, așa că workflow-ul are **5 încercări pe zi**: 04:17, 06:17, 08:17, 10:17 și 12:17 iarna (cu o oră mai târziu vara).
+   - Prima încercare care reușește face actualizarea. Celelalte văd că `latest.json` are deja data de azi pentru toate orașele și se opresc fără să consume cota Gemini/Brave.
 2. Scriptul colectează evenimente reale (cu poze și link-uri) din:
    - `zilesinopti.ro/evenimente-bucuresti/`
    - `iabilet.ro/bilete-in-bucuresti/`
@@ -84,7 +85,7 @@ git push -u origin main
    - **Build output directory:** `public`
 4. Apasă **Save and Deploy**.
 
-De acum încolo, în fiecare zi la ora **10:00**, lista se regenerează automat și Cloudflare Pages actualizează site-ul în câteva secunde.
+De acum încolo, în fiecare **dimineață**, lista se regenerează automat și Cloudflare Pages actualizează site-ul în câteva secunde.
 
 ---
 
