@@ -1,9 +1,15 @@
 [
   {
+    "date": "2026-12-31",
+    "dayLabel": "Joi, 31 decembrie 2026",
+    "count": 10,
+    "intro": "Bucureștiul se pregătește pentru o noapte de Revelion memorabilă joi, 31 decembrie 2026, cu petreceri de club spectaculoase, cine festive el"
+  },
+  {
     "date": "2026-12-30",
     "dayLabel": "Miercuri, 30 decembrie 2026",
-    "count": 10,
-    "intro": "Bucureștiul vibrează în prag de Revelion, cu o zi de miercuri plină de energie, spectacole de teatru, concerte live și târguri de iarnă care"
+    "count": 15,
+    "intro": "Bucureștiul intră în febra pregătirilor de Revelion în această zi de miercuri, 30 decembrie 2026, oferind o gamă largă de evenimente cultura"
   },
   {
     "date": "2026-12-29",
