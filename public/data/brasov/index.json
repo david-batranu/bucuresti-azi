@@ -1,9 +1,15 @@
 [
   {
+    "date": "2027-01-01",
+    "dayLabel": "Vineri, 1 ianuarie 2027",
+    "count": 10,
+    "intro": "Brașovul întâmpină prima zi a anului 2027 într-o atmosferă relaxată, cu muzee pregătite să-și primească vizitatorii, plimbări în aer liber ș"
+  },
+  {
     "date": "2026-12-31",
     "dayLabel": "Joi, 31 decembrie 2026",
-    "count": 10,
-    "intro": "Brașovul intră mâine, în ultima zi din 2026, în atmosfera magică a Revelionului, cu târguri de iarnă fermecătoare, transport prelungit RATBV"
+    "count": 18,
+    "intro": "Brașovul trăiește astăzi, 31 decembrie 2026, febra ultimei zile din an, cu momente solemne în biserici, concerte și o petrecere de Revelion "
   },
   {
     "date": "2026-12-30",

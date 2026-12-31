@@ -1,9 +1,15 @@
 [
   {
+    "date": "2027-01-01",
+    "dayLabel": "Vineri, 1 ianuarie 2027",
+    "count": 8,
+    "intro": "Bucureștiul începe noul an 2027 într-o notă relaxată, dar plină de viață: de la patinoare în aer liber și spectacole de stand-up până la târ"
+  },
+  {
     "date": "2026-12-31",
     "dayLabel": "Joi, 31 decembrie 2026",
-    "count": 10,
-    "intro": "Bucureștiul se pregătește pentru o noapte de Revelion memorabilă joi, 31 decembrie 2026, cu petreceri de club spectaculoase, cine festive el"
+    "count": 16,
+    "intro": "Bucureștiul intră astăzi, joi, 31 decembrie 2026, în febra nopții dintre ani, oferind o gamă variată de petreceri spectaculoase, cine festiv"
   },
   {
     "date": "2026-12-30",
