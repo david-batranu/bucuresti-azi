@@ -1,9 +1,15 @@
 [
   {
+    "date": "2027-01-02",
+    "dayLabel": "Sâmbătă, 2 ianuarie 2027",
+    "count": 12,
+    "intro": "Bucureștiul își continuă atmosfera festivă în prima sâmbătă din 2027, oferind opțiuni variate pentru toate vârstele, de la spectacole intera"
+  },
+  {
     "date": "2027-01-01",
     "dayLabel": "Vineri, 1 ianuarie 2027",
-    "count": 8,
-    "intro": "Bucureștiul începe noul an 2027 într-o notă relaxată, dar plină de viață: de la patinoare în aer liber și spectacole de stand-up până la târ"
+    "count": 14,
+    "intro": "Bucureștiul începe noul an 2027 într-o atmosferă relaxată, dar plină de opțiuni de ieșit în oraș, de la patinoare în aer liber și târguri de"
   },
   {
     "date": "2026-12-31",

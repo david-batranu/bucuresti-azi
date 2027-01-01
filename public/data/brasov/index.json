@@ -1,9 +1,15 @@
 [
   {
+    "date": "2027-01-02",
+    "dayLabel": "Sâmbătă, 2 ianuarie 2027",
+    "count": 8,
+    "intro": "Brașovul pășește în noul an cu o atmosferă relaxată, perfectă pentru ieșiri la film, plimbări în aer liber sau vizite la muzee, după agitați"
+  },
+  {
     "date": "2027-01-01",
     "dayLabel": "Vineri, 1 ianuarie 2027",
-    "count": 10,
-    "intro": "Brașovul întâmpină prima zi a anului 2027 într-o atmosferă relaxată, cu muzee pregătite să-și primească vizitatorii, plimbări în aer liber ș"
+    "count": 18,
+    "intro": "Brașovul întâmpină prima zi a anului 2027 cu o atmosferă relaxată, plimbări pe munte, zeci de proiecții la cinema și petreceri de neuitat pe"
   },
   {
     "date": "2026-12-31",
