@@ -1,9 +1,15 @@
 [
   {
+    "date": "2027-01-03",
+    "dayLabel": "Duminică, 3 ianuarie 2027",
+    "count": 10,
+    "intro": "Duminică, 3 ianuarie 2027, ne aduce temperaturi plăcute de primăvară și o gamă bogată de spectacole de stand-up, teatru, concerte și târguri"
+  },
+  {
     "date": "2027-01-02",
     "dayLabel": "Sâmbătă, 2 ianuarie 2027",
-    "count": 12,
-    "intro": "Bucureștiul își continuă atmosfera festivă în prima sâmbătă din 2027, oferind opțiuni variate pentru toate vârstele, de la spectacole intera"
+    "count": 18,
+    "intro": "Sâmbătă, 2 ianuarie 2027, vine cu temperaturi de primăvară și o atmosferă relaxată în București, perfectă pentru plimbări în parc, piese pen"
   },
   {
     "date": "2027-01-01",

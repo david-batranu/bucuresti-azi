@@ -1,9 +1,15 @@
 [
   {
+    "date": "2027-01-03",
+    "dayLabel": "Duminică, 3 ianuarie 2027",
+    "count": 10,
+    "intro": "Duminică, 3 ianuarie 2027, este ultima zi din serie a multor atracții de iarnă în Brașov, oferind o atmosferă relaxantă și plină de farmec p"
+  },
+  {
     "date": "2027-01-02",
     "dayLabel": "Sâmbătă, 2 ianuarie 2027",
-    "count": 8,
-    "intro": "Brașovul pășește în noul an cu o atmosferă relaxată, perfectă pentru ieșiri la film, plimbări în aer liber sau vizite la muzee, după agitați"
+    "count": 16,
+    "intro": "Brașovul pășește în noul an cu energie, oferind brașovenilor și turiștilor o sâmbătă plină de activități, de la patinaj sub Tâmpa la experie"
   },
   {
     "date": "2027-01-01",
